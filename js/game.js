@@ -1,6 +1,6 @@
-import { openDB } from "./db.js";
-import { mergeContent, ISLAND_IDS } from "./content.js";
-import { buildWorld, renderWorld, drawNode, walkable, T, TILE, W, H, ISLANDS, SLOTS } from "./world.js";
+import { openDB } from "./db.js?v=1796141822";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796141822";
+import { buildWorld, renderWorld, drawNode, walkable, T, TILE, W, H, ISLANDS, SLOTS } from "./world.js?v=1796141822";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -11,7 +11,7 @@ function showFatal(msg) {
   d.textContent = "Fehler: " + msg;
   document.body.appendChild(d);
 }
-import { avatarCanvas, avatarDataURL, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted, NES } from "./sprites.js";
+import { avatarCanvas, avatarDataURL, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted, NES } from "./sprites.js?v=1796141822";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

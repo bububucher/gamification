@@ -1,6 +1,6 @@
-import { openDB, sha256 } from "./db.js";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js";
+import { openDB, sha256 } from "./db.js?v=1796141822";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796141822";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796141822";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

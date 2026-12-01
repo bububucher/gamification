@@ -1,5 +1,5 @@
 // Weltkarte: 1 Hafen-Insel in der Mitte + 4 farbige Inseln
-import { NES, ISLAND_COLORS } from "./sprites.js";
+import { NES, ISLAND_COLORS } from "./sprites.js?v=1796141822";
 
 export const TILE = 16;
 export const W = 64, H = 44;
