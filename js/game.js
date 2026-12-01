@@ -1,6 +1,16 @@
 import { openDB } from "./db.js";
 import { mergeContent, ISLAND_IDS } from "./content.js";
 import { buildWorld, renderWorld, drawNode, walkable, T, TILE, W, H, ISLANDS, SLOTS } from "./world.js";
+
+// Fehler sichtbar machen statt still abzubrechen
+window.addEventListener("error", (e) => showFatal(e.message));
+window.addEventListener("unhandledrejection", (e) => showFatal(e.reason?.message || String(e.reason)));
+function showFatal(msg) {
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;background:#d82800;color:#fff;padding:10px;font:10px monospace;z-index:99";
+  d.textContent = "Fehler: " + msg;
+  document.body.appendChild(d);
+}
 import { avatarCanvas, avatarDataURL, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted, NES } from "./sprites.js";
 
 const $ = (s) => document.querySelector(s);
@@ -24,6 +34,16 @@ let held = null;          // gehaltene Richtung
 let lastRegion = null;
 let wrongLock = {};       // postId -> timestamp
 
+// Speicher, der auch bei blockiertem Browser-Speicher funktioniert
+function safeStore(st) {
+  const mem = {};
+  return {
+    getItem: (k) => { try { return st.getItem(k); } catch { return mem[k] ?? null; } },
+    setItem: (k, v) => { try { st.setItem(k, v); } catch { mem[k] = String(v); } },
+    removeItem: (k) => { try { st.removeItem(k); } catch { delete mem[k]; } },
+  };
+}
+
 // ============================================================
 // Start
 // ============================================================
@@ -32,11 +52,9 @@ init();
 async function init() {
   db = await openDB();
   if (db.mode === "demo") { $("#demo-banner").hidden = false; idStore = sessionStorage; }
+  idStore = safeStore(idStore);
   uid = idStore.getItem(UID_KEY);
-  try { await document.fonts.load("8px 'Press Start 2P'"); } catch {}
-
-  world = buildWorld();
-  worldImgs = [renderWorld(world, 0), renderWorld(world, 1)];
+  try { await Promise.race([document.fonts.load("8px 'Press Start 2P'"), new Promise((r) => setTimeout(r, 1500))]); } catch {}
 
   db.on("content", (c) => {
     content = mergeContent(c);
@@ -48,6 +66,8 @@ async function init() {
   });
   content = mergeContent(await db.get("content"));
   mapPosts();
+  $("#start-title").textContent = content.settings.title;
+  $("#start-sub").textContent = content.settings.subtitle || "";
 
   db.on("players", (p) => {
     players = p || {};
@@ -59,7 +79,21 @@ async function init() {
   else showStart();
 }
 
+let worldSig = "";
 function mapPosts() {
+  // Welt passend zur Anzahl Posten pro Insel (neu) aufbauen
+  const counts = {};
+  for (const isl of ISLAND_IDS) counts[isl] = Math.min(SLOTS.length, content.posts.filter((p) => p.island === isl).length);
+  const sig = JSON.stringify(counts);
+  if (sig !== worldSig) {
+    worldSig = sig;
+    world = buildWorld(counts);
+    worldImgs = [renderWorld(world, 0), renderWorld(world, 1)];
+    if (joined && !walkable(world, pos.x, pos.y)) {
+      pos.x = pos.tx = world.start.x; pos.y = pos.ty = world.start.y;
+      pos.px = pos.x * TILE; pos.py = pos.y * TILE; pos.moving = false;
+    }
+  }
   for (const k of Object.keys(nodePost)) { delete nodePost[k]; delete nodeLabel[k]; }
   for (const isl of ISLAND_IDS) {
     const list = content.posts.filter((p) => p.island === isl).slice(0, SLOTS.length);
@@ -68,9 +102,29 @@ function mapPosts() {
       const [dx, dy] = SLOTS[i];
       const key = `${I.cx + dx},${I.cy + dy}`;
       nodePost[key] = p;
-      nodeLabel[key] = String(i + 1);
+      nodeLabel[key] = wrapTitle(p.title);
     });
   }
+}
+
+function wrapTitle(t, max = 15) {
+  // lange Wörter an Bindestrichen bzw. hart umbrechen
+  const words = String(t || "").split(/\s+/).flatMap((w) => {
+    if (w.length <= max) return [w];
+    const parts = w.split(/(?<=-)/);
+    const out = [];
+    for (const part of parts) for (let i = 0; i < part.length; i += max) out.push(part.slice(i, i + max));
+    return out;
+  });
+  const lines = [""];
+  for (const w of words) {
+    const cur = lines[lines.length - 1];
+    if (!cur) lines[lines.length - 1] = w;
+    else if ((cur + " " + w).length <= max) lines[lines.length - 1] = cur + " " + w;
+    else lines.push(w);
+  }
+  if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].slice(0, max - 1) + "…"; }
+  return lines.map((l) => (l.length > max ? l.slice(0, max - 1) + "…" : l));
 }
 
 // ============================================================
@@ -141,7 +195,7 @@ function enterGame() {
       if (!loopStarted) { loopStarted = true; requestAnimationFrame(loop); }
       heartbeat();
       handleDuels();
-      if (!localStorage.getItem("gami-intro-" + uid)) { localStorage.setItem("gami-intro-" + uid, 1); showInfo(); }
+      if (!idStore.getItem("gami-intro-" + uid)) { idStore.setItem("gami-intro-" + uid, 1); showInfo(); }
     }
     if (prevCoins !== undefined && rec.coins > prevCoins) bumpCoins();
     updateHud();
@@ -233,12 +287,13 @@ const modalOpen = () => !$("#modal").hidden || !$("#duel").hidden;
 const cv = $("#screen");
 const g = cv.getContext("2d");
 let VW = 20, VH = 15;
+const S = 2; // interne Auflösung x2, damit Schrift (Namen, Posten-Titel) lesbar bleibt
 function resize() {
   const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 700;
   VW = portrait ? 15 : 20;
   VH = portrait ? 15 : 14;
-  cv.width = VW * TILE;
-  cv.height = VH * TILE;
+  cv.width = VW * TILE * S;
+  cv.height = VH * TILE * S;
   g.imageSmoothingEnabled = false;
 }
 
@@ -318,6 +373,8 @@ function draw() {
   const camX = clamp(pos.px + 8 - (VW * TILE) / 2, 0, W * TILE - VW * TILE);
   const camY = clamp(pos.py + 8 - (VH * TILE) / 2, 0, H * TILE - VH * TILE);
   const cx = Math.round(camX), cy = Math.round(camY);
+  g.setTransform(S, 0, 0, S, 0, 0);
+  g.imageSmoothingEnabled = false;
   const img = worldImgs[Math.floor(frameNo / 40) % 2];
   g.drawImage(img, cx, cy, VW * TILE, VH * TILE, 0, 0, VW * TILE, VH * TILE);
 
@@ -327,10 +384,8 @@ function draw() {
     const X = x * TILE - cx, Y = y * TILE - cy;
     if (X < -16 || Y < -16 || X > VW * TILE || Y > VH * TILE) continue;
     const post = nodePost[key];
-    const state = !post ? "empty" : me?.solved?.[post.id] ? "solved" : "open";
-    if (state === "empty") {
-      g.fillStyle = "#a87850"; g.fillRect(X + 6, Y + 6, 4, 4);
-    } else drawNode(g, X, Y, nodeLabel[key], state, ISLAND_COLORS[nd.island].main);
+    if (!post) continue;
+    drawNode(g, X, Y, me?.solved?.[post.id] ? "solved" : "open", ISLAND_COLORS[nd.island].main);
   }
 
   // Figuren (nach y sortiert)
@@ -355,15 +410,29 @@ function draw() {
     g.restore();
     if (s.inDuel) { g.fillStyle = NES.red; g.font = "8px 'Press Start 2P'"; g.textAlign = "center"; g.fillText("⚔", X + 8, Y - 14); }
   }
-  // Namen über allem
+  // Texte in voller Auflösung
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.font = "8px 'Press Start 2P', monospace";
   g.textAlign = "center"; g.textBaseline = "alphabetic";
+  const label = (lines, X, Y, color) => {
+    lines.forEach((ln, i) => {
+      const w = Math.ceil(g.measureText(ln).width) + 6;
+      g.fillStyle = "rgba(0,0,0,.78)"; g.fillRect(Math.round(X - w / 2), Y - 9 + i * 11, w, 11);
+      g.fillStyle = color; g.fillText(ln, X, Y + i * 11);
+    });
+  };
+  // Posten-Titel unter den Feldern
+  for (const [key, lines] of Object.entries(nodeLabel)) {
+    const [x, y] = key.split(",").map(Number);
+    const X = (x * TILE - cx + 8) * S, Y = (y * TILE - cy + 16) * S + 10;
+    if (X < -150 || Y < -30 || X > cv.width + 150 || Y > cv.height + 30) continue;
+    const solved = me?.solved?.[nodePost[key].id];
+    label(solved ? ["✓ " + lines[0], ...lines.slice(1)] : lines, X, Y, solved ? NES.lgreen : NES.white);
+  }
+  // Namen über den Figuren
   for (const s of sprites) {
-    const X = Math.round(s.px - cx) + 8, Y = Math.round(s.py - cy) - 5;
-    const n = (s.name || "").slice(0, 10);
-    const w = g.measureText(n).width + 4;
-    g.fillStyle = "rgba(0,0,0,.75)"; g.fillRect(Math.round(X - w / 2), Y - 8, Math.ceil(w), 10);
-    g.fillStyle = s.me ? NES.yellow : NES.white; g.fillText(n, X, Y);
+    const X = (Math.round(s.px - cx) + 8) * S, Y = (Math.round(s.py - cy) - 4) * S;
+    label([(s.name || "").slice(0, 12)], X, Y, s.me ? NES.yellow : NES.white);
   }
   if (frameNo % 15 === 0) updateHint();
 }
@@ -401,7 +470,7 @@ function updateHint() {
   const reg = world.region[pos.y]?.[pos.x];
   let text;
   if (a) text = `▶ A: ${a.label}`;
-  else if (reg && reg !== "hub") text = `${content.islands[reg]?.name || ""} – such die orangen Posten-Felder!`;
+  else if (reg && reg !== "hub") text = `${content.islands[reg]?.name || ""} – such die orangen Posten-Felder ★`;
   else text = "Hafen – geh über die Brücken zu den vier Inseln.";
   if (text !== lastHint) { lastHint = text; $("#hint").textContent = text; }
 }

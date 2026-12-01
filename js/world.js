@@ -2,19 +2,22 @@
 import { NES, ISLAND_COLORS } from "./sprites.js";
 
 export const TILE = 16;
-export const W = 52, H = 34;
+export const W = 64, H = 44;
 
 export const T = { WATER: 0, LAND: 1, PATH: 2, BRIDGE: 3, NODE: 4, DECOR: 5, FLAG: 6, HOUSE: 7, SHOP: 8 };
 
 export const ISLANDS = {
-  red:    { cx: 12, cy: 9 },
-  blue:   { cx: 40, cy: 9 },
-  green:  { cx: 12, cy: 25 },
-  yellow: { cx: 40, cy: 25 },
+  red:    { cx: 15, cy: 11 },
+  blue:   { cx: 49, cy: 11 },
+  green:  { cx: 15, cy: 33 },
+  yellow: { cx: 49, cy: 33 },
 };
-const HUB = { cx: 26, cy: 17 };
-// Mögliche Posten-Plätze pro Insel (relativ zur Inselmitte)
-export const SLOTS = [[-6, -2], [-2, -3], [2, -3], [6, -2], [-6, 2], [-2, 3], [2, 3], [6, 2]];
+const HUB = { cx: 32, cy: 22 };
+// Mögliche Posten-Plätze pro Insel (relativ zur Inselmitte), in Füll-Reihenfolge
+export const SLOTS = [
+  [-8, 0], [8, 0], [-4, -4], [4, -4], [-4, 4], [4, 4],
+  [-8, -4], [8, -4], [-8, 4], [8, 4], [0, -5], [0, 4],
+];
 export const MAX_POSTS_PER_ISLAND = SLOTS.length;
 
 function rng(seed) {
@@ -26,7 +29,7 @@ function rng(seed) {
   };
 }
 
-export function buildWorld() {
+export function buildWorld(counts = {}) {
   const tiles = Array.from({ length: H }, () => new Array(W).fill(T.WATER));
   const region = Array.from({ length: H }, () => new Array(W).fill(null));
   const decor = Array.from({ length: H }, () => new Array(W).fill(0));
@@ -41,8 +44,8 @@ export function buildWorld() {
       if (dx * dx + dy * dy <= wob * wob) { tiles[y][x] = T.LAND; region[y][x] = id; }
     }
   };
-  for (const [id, I] of Object.entries(ISLANDS)) blob(id, I.cx, I.cy, 9.5, 6.3);
-  blob("hub", HUB.cx, HUB.cy, 4.5, 3.2);
+  for (const [id, I] of Object.entries(ISLANDS)) blob(id, I.cx, I.cy, 12.5, 8.2);
+  blob("hub", HUB.cx, HUB.cy, 5, 3.6);
 
   // Wege: L-förmig von a nach b (horizontal, dann vertikal)
   const road = (ax, ay, bx, by) => {
@@ -64,7 +67,7 @@ export function buildWorld() {
   }
   // Inselwege zu allen Posten-Plätzen
   for (const [id, I] of Object.entries(ISLANDS)) {
-    SLOTS.forEach(([dx, dy], i) => {
+    SLOTS.slice(0, counts[id] ?? SLOTS.length).forEach(([dx, dy], i) => {
       road(I.cx, I.cy, I.cx + dx, I.cy);
       road(I.cx + dx, I.cy, I.cx + dx, I.cy + dy);
       nodes[`${I.cx + dx},${I.cy + dy}`] = { island: id, slot: i };
@@ -232,10 +235,9 @@ export function renderWorld(world, frame) {
   return c;
 }
 
-// Posten-Feld (dynamisch, weil Nummer/Status variieren)
-export function drawNode(g, X, Y, label, state, islandColor) {
-  // state: "open" | "solved" | "empty"
-  if (state === "empty") return;
+// Posten-Feld (dynamisch, Zustand offen/gelöst)
+const STAR = ["...#....", "...#....", "..###...", "#######.", ".#####..", "..###...", ".##.##..", ".#...#.."];
+export function drawNode(g, X, Y, state, islandColor) {
   px(g, NES.black, X + 1, Y + 1, 14, 14);
   if (state === "solved") {
     px(g, islandColor, X + 2, Y + 2, 12, 12);
@@ -245,9 +247,6 @@ export function drawNode(g, X, Y, label, state, islandColor) {
     px(g, NES.orange, X + 2, Y + 2, 12, 12);
     px(g, NES.yellow, X + 2, Y + 2, 12, 1); px(g, NES.yellow, X + 2, Y + 2, 1, 12);
     px(g, NES.dred, X + 2, Y + 13, 12, 1); px(g, NES.dred, X + 13, Y + 2, 1, 12);
-    g.fillStyle = NES.black;
-    g.font = "8px 'Press Start 2P', monospace";
-    g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(label, X + 8.5, Y + 9);
+    STAR.forEach((row, y) => { for (let x = 0; x < 8; x++) if (row[x] === "#") px(g, NES.white, X + 4 + x, Y + 4 + y); });
   }
 }

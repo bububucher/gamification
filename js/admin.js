@@ -122,8 +122,8 @@ function markDirty() { dirty = true; }
 
 async function saveContent() {
   readSettings();
-  const over = ISLAND_IDS.filter((i) => draft.posts.filter((p) => p.island === i).length > 8);
-  if (over.length) toast("Achtung: Auf einer Insel sind mehr als 8 Posten – nur die ersten 8 erscheinen.", 4000);
+  const over = ISLAND_IDS.filter((i) => draft.posts.filter((p) => p.island === i).length > 12);
+  if (over.length) toast("Achtung: Auf einer Insel sind mehr als 12 Posten – nur die ersten 12 erscheinen.", 4000);
   await db.set("content", draft);
   dirty = false;
   $("#game-title").textContent = draft.settings.title;
@@ -182,7 +182,7 @@ function renderPosts() {
   const html = ISLAND_IDS.map((isl) => {
     const c = ISLAND_COLORS[isl];
     const posts = draft.posts.map((p, i) => ({ p, i })).filter(({ p }) => p.island === isl);
-    return `<div class="island-group"><h2 style="background:${c.main};${isl === "red" || isl === "green" ? "color:#fff" : ""}">${esc(draft.islands[isl]?.name || c.label)} (${posts.length}/8)</h2>
+    return `<div class="island-group"><h2 style="background:${c.main};${isl === "red" || isl === "green" ? "color:#fff" : ""}">${esc(draft.islands[isl]?.name || c.label)} (${posts.length}/12)</h2>
       <div class="card-grid">${posts.map(({ p, i }, n) => postCard(p, i, n)).join("") || "<p class='warn'>Noch keine Posten auf dieser Insel.</p>"}</div></div>`;
   }).join("");
   $("#post-list").innerHTML = html;

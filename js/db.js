@@ -44,7 +44,7 @@ function localDB() {
     }
   };
   const save = () => {
-    localStorage.setItem(KEY, JSON.stringify(tree));
+    try { localStorage.setItem(KEY, JSON.stringify(tree)); } catch {}
     chan && chan.postMessage("changed");
     fire();
   };
