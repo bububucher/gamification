@@ -1,0 +1,284 @@
+import { openDB, sha256 } from "./db.js";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SESSION = "gami-admin-ok";
+
+let db, draft, players = {}, dirty = false;
+
+init();
+
+async function init() {
+  db = await openDB();
+  if (db.mode === "demo") $("#demo-banner").hidden = false;
+  const hash = await db.get("admin/hash");
+  if (hash && sessionStorage.getItem(SESSION) === hash) return start();
+  showLogin(hash);
+}
+
+function showLogin(hash) {
+  $("#login").hidden = false;
+  const first = !hash;
+  $("#login-text").textContent = first
+    ? "Noch kein Admin-Passwort gesetzt. Lege jetzt eines fest (mind. 6 Zeichen)."
+    : "Bitte Admin-Passwort eingeben.";
+  $("#pw2").hidden = !first;
+  $("#login-btn").textContent = first ? "PASSWORT FESTLEGEN" : "ANMELDEN";
+  const go = async () => {
+    const pw = $("#pw").value;
+    if (first) {
+      if (pw.length < 6) return ($("#login-err").textContent = "Mindestens 6 Zeichen.");
+      if (pw !== $("#pw2").value) return ($("#login-err").textContent = "Die Passwörter stimmen nicht überein.");
+      const h = await sha256("gami:" + pw);
+      await db.set("admin/hash", h);
+      sessionStorage.setItem(SESSION, h);
+      return start();
+    }
+    const h = await sha256("gami:" + pw);
+    if (h !== hash) return ($("#login-err").textContent = "Falsches Passwort.");
+    sessionStorage.setItem(SESSION, h);
+    start();
+  };
+  $("#login-btn").onclick = go;
+  $("#pw").onkeydown = $("#pw2").onkeydown = (e) => e.key === "Enter" && go();
+}
+
+async function start() {
+  $("#login").hidden = true;
+  $("#admin").hidden = false;
+  draft = mergeContent(await db.get("content"));
+  $("#game-title").textContent = draft.settings.title;
+
+  document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => {
+    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + b.dataset.tab));
+  }));
+
+  db.on("players", (p) => { players = p || {}; renderPlayers(); });
+  setInterval(renderPlayers, 30_000);
+
+  renderPosts();
+  renderQuestions();
+  renderSettings();
+  document.querySelectorAll(".save-content").forEach((b) => (b.onclick = saveContent));
+  window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  $("#kick-all").onclick = async () => {
+    const n = Object.keys(players).length;
+    if (!n) return toast("Es sind keine Spieler:innen vorhanden.");
+    if (!confirm(`Wirklich alle ${n} Spieler:innen inkl. Coins und Ranking löschen?\nDas kann nicht rückgängig gemacht werden.`)) return;
+    await db.remove("players");
+    await db.remove("duels");
+    toast("Alle Spieler:innen wurden entfernt.");
+  };
+  $("#add-post").onclick = () => {
+    draft.posts.push({ id: "p" + Date.now().toString(36), island: "red", title: "Neuer Posten", text: "", type: "code", code: "", coins: 10, question: "", options: [], answer: 0 });
+    markDirty(); renderPosts();
+  };
+  $("#add-q").onclick = () => {
+    draft.duelQuestions.push({ q: "Neue Frage?", options: ["Richtig", "Falsch", "Auch falsch"], answer: 0 });
+    markDirty(); renderQuestions();
+  };
+  $("#change-pw").onclick = async () => {
+    const pw = $("#new-pw").value;
+    if (pw.length < 6) return toast("Mindestens 6 Zeichen.");
+    const h = await sha256("gami:" + pw);
+    await db.set("admin/hash", h);
+    sessionStorage.setItem(SESSION, h);
+    $("#new-pw").value = "";
+    toast("Passwort geändert.");
+  };
+  $("#export").onclick = async () => {
+    const data = { exported: new Date().toISOString(), content: draft, players: await db.get("players") };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    a.download = `spielplan-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  };
+  $("#import-file").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      draft = mergeContent(data.content || data);
+      await saveContent();
+      renderPosts(); renderQuestions(); renderSettings();
+      toast("Inhalte importiert.");
+    } catch { toast("Die Datei konnte nicht gelesen werden."); }
+    e.target.value = "";
+  };
+  $("#reset-content").onclick = async () => {
+    if (!confirm("Alle Posten, Fragen und Einstellungen auf die Beispiele zurücksetzen?")) return;
+    draft = JSON.parse(JSON.stringify(DEFAULT_CONTENT));
+    await saveContent();
+    renderPosts(); renderQuestions(); renderSettings();
+  };
+  $("#clear-duels").onclick = async () => { await db.remove("duels"); toast("Duelle gelöscht."); };
+}
+
+function markDirty() { dirty = true; }
+
+async function saveContent() {
+  readSettings();
+  const over = ISLAND_IDS.filter((i) => draft.posts.filter((p) => p.island === i).length > 8);
+  if (over.length) toast("Achtung: Auf einer Insel sind mehr als 8 Posten – nur die ersten 8 erscheinen.", 4000);
+  await db.set("content", draft);
+  dirty = false;
+  $("#game-title").textContent = draft.settings.title;
+  if (!over.length) toast("Gespeichert ✓");
+}
+
+// ---------------- Spieler:innen ----------------
+function ago(ts) {
+  if (!ts) return "–";
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 90) return "online";
+  if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`;
+  return new Date(ts).toLocaleDateString("de-CH");
+}
+
+function renderPlayers() {
+  if (document.activeElement?.closest?.("#player-rows")) return; // nicht beim Tippen neu zeichnen
+  const list = Object.entries(players).filter(([, p]) => p && p.name).sort(([, a], [, b]) => (b.coins || 0) - (a.coins || 0));
+  $("#player-count").textContent = `${list.length} Spieler:innen`;
+  $("#player-rows").innerHTML = list.map(([id, p]) => {
+    const solved = Object.keys(p.solved || {});
+    const isl = new Set(draft.posts.filter((x) => solved.includes(x.id)).map((x) => x.island));
+    return `<tr data-id="${id}">
+      <td><img src="${avatarDataURL(p.avatar, 2)}" alt=""></td>
+      <td>${esc(p.name)}</td>
+      <td>${p.coins || 0}</td>
+      <td>${solved.length}</td>
+      <td>${ISLAND_IDS.map((i) => `<span class="isl ${isl.has(i) ? "on" : ""}" style="background:${ISLAND_COLORS[i].main}"></span>`).join("")}</td>
+      <td>${ago(p.lastSeen)}</td>
+      <td><div class="acts">
+        <input type="number" placeholder="±Coins" data-coins>
+        <button class="btn btn-small btn-blue" data-act="coins">OK</button>
+        <button class="btn btn-small" data-act="del">Entfernen</button>
+      </div></td></tr>`;
+  }).join("") || `<tr><td colspan="7">Noch keine Spieler:innen.</td></tr>`;
+  $("#player-rows").querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
+    const tr = b.closest("tr"), id = tr.dataset.id, p = players[id];
+    if (b.dataset.act === "del") {
+      if (!confirm(`${p.name} wirklich entfernen?`)) return;
+      await db.remove(`players/${id}`);
+      toast(`${p.name} wurde entfernt.`);
+    } else {
+      const n = parseInt(tr.querySelector("[data-coins]").value, 10);
+      if (!n) return;
+      await db.inc(`players/${id}/coins`, n);
+      tr.querySelector("[data-coins]").value = "";
+      document.activeElement.blur();
+      toast(`${n > 0 ? "+" : ""}${n} Coins für ${p.name}`);
+    }
+  }));
+}
+
+// ---------------- Posten ----------------
+function renderPosts() {
+  const html = ISLAND_IDS.map((isl) => {
+    const c = ISLAND_COLORS[isl];
+    const posts = draft.posts.map((p, i) => ({ p, i })).filter(({ p }) => p.island === isl);
+    return `<div class="island-group"><h2 style="background:${c.main};${isl === "red" || isl === "green" ? "color:#fff" : ""}">${esc(draft.islands[isl]?.name || c.label)} (${posts.length}/8)</h2>
+      <div class="card-grid">${posts.map(({ p, i }, n) => postCard(p, i, n)).join("") || "<p class='warn'>Noch keine Posten auf dieser Insel.</p>"}</div></div>`;
+  }).join("");
+  $("#post-list").innerHTML = html;
+  const list = $("#post-list");
+  list.querySelectorAll("[data-f]").forEach((el) => {
+    el.addEventListener("input", () => {
+      const p = draft.posts[el.dataset.i], f = el.dataset.f;
+      if (f === "options") p.options = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      else if (f === "coins") p.coins = Number(el.value) || 0;
+      else if (f === "answer") p.answer = Math.max(0, (Number(el.value) || 1) - 1);
+      else p[f] = el.value;
+      markDirty();
+      if (f === "island" || f === "type") renderPosts();
+    });
+  });
+  list.querySelectorAll("[data-move]").forEach((b) => (b.onclick = () => {
+    const i = Number(b.dataset.i), dir = Number(b.dataset.move);
+    const isl = draft.posts[i].island;
+    let j = i + dir;
+    while (j >= 0 && j < draft.posts.length && draft.posts[j].island !== isl) j += dir;
+    if (j < 0 || j >= draft.posts.length) return;
+    [draft.posts[i], draft.posts[j]] = [draft.posts[j], draft.posts[i]];
+    markDirty(); renderPosts();
+  }));
+  list.querySelectorAll("[data-delpost]").forEach((b) => (b.onclick = () => {
+    if (!confirm("Diesen Posten löschen?")) return;
+    draft.posts.splice(Number(b.dataset.delpost), 1);
+    markDirty(); renderPosts();
+  }));
+}
+
+function postCard(p, i, n) {
+  const f = (name, val, extra = "") => `data-i="${i}" data-f="${name}" ${extra} value="${esc(val)}"`;
+  return `<div class="card">
+    <div class="head"><h3>#${n + 1} ${esc(p.title)}</h3>
+      <div class="acts"><button data-move="-1" data-i="${i}" title="nach oben">▲</button><button data-move="1" data-i="${i}" title="nach unten">▼</button><button data-delpost="${i}" title="löschen">✕</button></div></div>
+    <div class="two">
+      <label>Insel <select data-i="${i}" data-f="island">${ISLAND_IDS.map((x) => `<option value="${x}" ${x === p.island ? "selected" : ""}>${ISLAND_COLORS[x].label}</option>`).join("")}</select></label>
+      <label>Coins <input type="number" min="0" ${f("coins", p.coins)}></label>
+    </div>
+    <label>Titel <input ${f("title", p.title)}></label>
+    <label>Beschreibung / Aufgabe <textarea data-i="${i}" data-f="text">${esc(p.text)}</textarea></label>
+    <label>Lösungsart <select data-i="${i}" data-f="type">
+      <option value="code" ${p.type === "code" ? "selected" : ""}>Lösungswort</option>
+      <option value="quiz" ${p.type === "quiz" ? "selected" : ""}>Multiple Choice</option>
+      <option value="done" ${p.type === "done" ? "selected" : ""}>Nur «Erledigt» klicken</option></select></label>
+    ${p.type === "code" ? `<label>Lösungswort (Gross/Klein egal) <input ${f("code", p.code || "")}></label>` : ""}
+    ${p.type === "quiz" ? `<label>Frage <input ${f("question", p.question || "")}></label>
+      <label>Antworten (eine pro Zeile) <textarea data-i="${i}" data-f="options">${esc((p.options || []).join("\n"))}</textarea></label>
+      <label>Richtige Antwort (Nr.) <input type="number" min="1" ${f("answer", (Number(p.answer) || 0) + 1)}></label>` : ""}
+  </div>`;
+}
+
+// ---------------- Duell-Fragen ----------------
+function renderQuestions() {
+  $("#q-list").innerHTML = `<div class="card-grid">${draft.duelQuestions.map((q, i) => `<div class="card">
+    <div class="head"><h3>Frage ${i + 1}</h3><div class="acts"><button data-delq="${i}">✕</button></div></div>
+    <label>Frage <input data-qi="${i}" data-qf="q" value="${esc(q.q)}"></label>
+    <label>Antworten (eine pro Zeile) <textarea data-qi="${i}" data-qf="options">${esc(q.options.join("\n"))}</textarea></label>
+    <label>Richtige Antwort (Nr.) <input type="number" min="1" data-qi="${i}" data-qf="answer" value="${(Number(q.answer) || 0) + 1}"></label>
+  </div>`).join("")}</div>`;
+  $("#q-list").querySelectorAll("[data-qf]").forEach((el) => el.addEventListener("input", () => {
+    const q = draft.duelQuestions[el.dataset.qi];
+    if (el.dataset.qf === "options") q.options = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    else if (el.dataset.qf === "answer") q.answer = Math.max(0, (Number(el.value) || 1) - 1);
+    else q.q = el.value;
+    markDirty();
+  }));
+  $("#q-list").querySelectorAll("[data-delq]").forEach((b) => (b.onclick = () => {
+    if (draft.duelQuestions.length <= 3) return toast("Es braucht mindestens 3 Fragen.");
+    draft.duelQuestions.splice(Number(b.dataset.delq), 1);
+    markDirty(); renderQuestions();
+  }));
+}
+
+// ---------------- Einstellungen ----------------
+function renderSettings() {
+  $("#s-title").value = draft.settings.title;
+  $("#s-sub").value = draft.settings.subtitle || "";
+  $("#s-duel").value = draft.settings.duelCoins;
+  $("#s-cool").value = draft.settings.duelCooldownMin;
+  for (const i of ISLAND_IDS) $("#i-" + i).value = draft.islands[i]?.name || "";
+  document.querySelectorAll("#tab-settings input:not([type=password])").forEach((el) => (el.oninput = markDirty));
+}
+function readSettings() {
+  draft.settings.title = $("#s-title").value.trim() || "SPIELPLAN";
+  draft.settings.subtitle = $("#s-sub").value.trim();
+  draft.settings.duelCoins = Math.max(0, Number($("#s-duel").value) || 0);
+  draft.settings.duelCooldownMin = Math.max(0, Number($("#s-cool").value) || 0);
+  for (const i of ISLAND_IDS) draft.islands[i] = { name: $("#i-" + i).value.trim() || ISLAND_COLORS[i].label };
+}
+
+let toastTimer;
+function toast(msg, ms = 2500) {
+  const t = $("#toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
+}

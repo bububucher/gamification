@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>SPIELPLAN – Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%221%22 y=%221%22 width=%2214%22 height=%2214%22 fill=%22%23e45c10%22 stroke=%22black%22/%3E%3Ctext x=%228%22 y=%2212%22 font-size=%2210%22 text-anchor=%22middle%22%3E1%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <div id="demo-banner" hidden>DEMO-MODUS · Daten nur in diesem Browser</div>
+
+  <section id="login" class="screen admin-center" hidden>
+    <div class="panel admin-login">
+      <h1>ADMIN</h1>
+      <p id="login-text"></p>
+      <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password">
+      <input id="pw2" type="password" placeholder="Passwort wiederholen" hidden autocomplete="new-password">
+      <button id="login-btn" class="btn btn-big">ANMELDEN</button>
+      <p id="login-err" class="error"></p>
+    </div>
+  </section>
+
+  <section id="admin" hidden>
+    <header class="admin-head">
+      <h1>ADMIN · <span id="game-title"></span></h1>
+      <nav id="tabs">
+        <button data-tab="players" class="on">Spieler:innen</button>
+        <button data-tab="posts">Posten</button>
+        <button data-tab="duel">Duell-Fragen</button>
+        <button data-tab="settings">Einstellungen</button>
+        <button data-tab="data">Daten</button>
+      </nav>
+      <a href="./" class="btn btn-small btn-ghost" target="_blank">Zum Spiel ↗</a>
+    </header>
+
+    <main class="admin-main">
+      <!-- Spieler:innen -->
+      <div class="tab" id="tab-players">
+        <div class="admin-bar">
+          <span id="player-count"></span>
+          <button id="kick-all" class="btn btn-small">Kurs abschliessen: alle entfernen</button>
+        </div>
+        <table class="admin-table">
+          <thead><tr><th></th><th>Name</th><th>Coins</th><th>Posten</th><th>Inseln</th><th>Zuletzt aktiv</th><th></th></tr></thead>
+          <tbody id="player-rows"></tbody>
+        </table>
+      </div>
+
+      <!-- Posten -->
+      <div class="tab" id="tab-posts" hidden>
+        <div class="admin-bar">
+          <span>Max. 8 Posten pro Insel. Die Reihenfolge bestimmt die Nummer auf der Karte.</span>
+          <span><button id="add-post" class="btn btn-small btn-blue">+ Posten</button>
+          <button class="btn btn-small btn-green save-content">Speichern</button></span>
+        </div>
+        <div id="post-list"></div>
+      </div>
+
+      <!-- Duell-Fragen -->
+      <div class="tab" id="tab-duel" hidden>
+        <div class="admin-bar">
+          <span>Pro Duell werden 3 zufällige Fragen gezogen.</span>
+          <span><button id="add-q" class="btn btn-small btn-blue">+ Frage</button>
+          <button class="btn btn-small btn-green save-content">Speichern</button></span>
+        </div>
+        <div id="q-list"></div>
+      </div>
+
+      <!-- Einstellungen -->
+      <div class="tab" id="tab-settings" hidden>
+        <div class="card-grid">
+          <div class="card">
+            <h3>Spiel</h3>
+            <label>Titel <input id="s-title"></label>
+            <label>Untertitel <input id="s-sub"></label>
+            <label>Coins für Duell-Sieg <input id="s-duel" type="number" min="0"></label>
+            <label>Pause zwischen Duellen derselben Personen (Minuten) <input id="s-cool" type="number" min="0"></label>
+          </div>
+          <div class="card">
+            <h3>Inseln</h3>
+            <label><span class="dot" style="background:#d82800"></span>Rot <input id="i-red"></label>
+            <label><span class="dot" style="background:#0078f8"></span>Blau <input id="i-blue"></label>
+            <label><span class="dot" style="background:#00a800"></span>Grün <input id="i-green"></label>
+            <label><span class="dot" style="background:#f8b800"></span>Gelb <input id="i-yellow"></label>
+          </div>
+          <div class="card">
+            <h3>Admin-Passwort ändern</h3>
+            <label>Neues Passwort <input id="new-pw" type="password" autocomplete="new-password"></label>
+            <button id="change-pw" class="btn btn-small">Passwort ändern</button>
+          </div>
+        </div>
+        <div class="admin-bar"><span></span><button class="btn btn-green save-content">Speichern</button></div>
+      </div>
+
+      <!-- Daten -->
+      <div class="tab" id="tab-data" hidden>
+        <div class="card-grid">
+          <div class="card">
+            <h3>Export</h3>
+            <p>Lädt alle Inhalte (Posten, Fragen, Einstellungen) und den aktuellen Spielstand als JSON herunter.</p>
+            <button id="export" class="btn btn-small btn-blue">JSON herunterladen</button>
+          </div>
+          <div class="card">
+            <h3>Import</h3>
+            <p>Inhalte aus einer exportierten JSON-Datei übernehmen. Spielstände werden nicht verändert.</p>
+            <input id="import-file" type="file" accept=".json,application/json">
+          </div>
+          <div class="card">
+            <h3>Zurücksetzen</h3>
+            <p>Alle Inhalte auf die Beispiel-Posten zurücksetzen.</p>
+            <button id="reset-content" class="btn btn-small">Inhalte zurücksetzen</button>
+            <p>Alle laufenden und alten Duelle löschen.</p>
+            <button id="clear-duels" class="btn btn-small">Duelle löschen</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <div id="toast" hidden></div>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
