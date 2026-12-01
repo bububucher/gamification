@@ -42,7 +42,7 @@ function showLogin(hash) {
     start();
   };
   $("#login-btn").onclick = go;
-  $("#pw").onkeydown = $("#pw2").onkeydown = (e) => e.key === "Enter" && go();
+  $("#pw").onkeydown = $("#pw2").onkeydown = (e) => { if (e.key === "Enter") go(); };
 }
 
 async function start() {

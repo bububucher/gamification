@@ -160,7 +160,7 @@ function showStart(msg) {
     enterGame();
   };
   $("#start-btn").onclick = go;
-  $("#name-input").onkeydown = (e) => e.key === "Enter" && go();
+  $("#name-input").onkeydown = (e) => { if (e.key === "Enter") go(); };
   setTimeout(() => $("#name-input").focus(), 50);
 }
 
@@ -626,7 +626,7 @@ function openPost(p) {
       else { SFX.wrong(); $("#code-err").textContent = "Das stimmt leider nicht."; }
     };
     $("#code-ok").onclick = check;
-    $("#code-in").onkeydown = (e) => e.key === "Enter" && check();
+    $("#code-in").onkeydown = (e) => { if (e.key === "Enter") check(); };
   } else {
     body += `<p class="reward">Belohnung: ${p.coins} Coins</p><div class="row"><button class="btn btn-ghost" data-close>Zurück</button><button class="btn btn-green" id="done-ok">Erledigt ✓</button></div>`;
     openModal(body);
