@@ -1,7 +1,7 @@
-import { openDB, sha256 } from "./db.js?v=1796204707";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796204707";
-import { MAP, postXY } from "./map.js?v=1796204707";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796204707";
+import { openDB, sha256 } from "./db.js?v=1796205756";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796205756";
+import { MAP, postXY } from "./map.js?v=1796205756";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796205756";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -276,11 +276,13 @@ function renderQuestions() {
     <label>Frage <input data-qi="${i}" data-qf="q" value="${esc(q.q)}"></label>
     <label>Antworten (eine pro Zeile) <textarea data-qi="${i}" data-qf="options">${esc(q.options.join("\n"))}</textarea></label>
     <label>Richtige Antwort (Nr.) <input type="number" min="1" data-qi="${i}" data-qf="answer" value="${(Number(q.answer) || 0) + 1}"></label>
+    <label>Fun Fact (optional) <textarea data-qi="${i}" data-qf="fact">${esc(q.fact || "")}</textarea></label>
   </div>`).join("")}</div>`;
   $("#q-list").querySelectorAll("[data-qf]").forEach((el) => el.addEventListener("input", () => {
     const q = draft.duelQuestions[el.dataset.qi];
     if (el.dataset.qf === "options") q.options = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
     else if (el.dataset.qf === "answer") q.answer = Math.max(0, (Number(el.value) || 1) - 1);
+    else if (el.dataset.qf === "fact") q.fact = el.value;
     else q.q = el.value;
     markDirty();
   }));
@@ -297,6 +299,7 @@ function renderSettings() {
   $("#s-sub").value = draft.settings.subtitle || "";
   $("#s-duel").value = draft.settings.duelCoins;
   $("#s-cool").value = draft.settings.duelCooldownMin;
+  $("#s-mini").value = draft.settings.miniGameChance ?? 50;
   for (const i of ISLAND_IDS) $("#i-" + i).value = draft.islands[i]?.name || "";
   document.querySelectorAll("#tab-settings input:not([type=password])").forEach((el) => (el.oninput = markDirty));
 }
@@ -305,6 +308,7 @@ function readSettings() {
   draft.settings.subtitle = $("#s-sub").value.trim();
   draft.settings.duelCoins = Math.max(0, Number($("#s-duel").value) || 0);
   draft.settings.duelCooldownMin = Math.max(0, Number($("#s-cool").value) || 0);
+  draft.settings.miniGameChance = Math.max(0, Math.min(100, Number($("#s-mini").value) || 0));
   for (const i of ISLAND_IDS) draft.islands[i] = { name: $("#i-" + i).value.trim() || ISLAND_COLORS[i].label };
 }
 

@@ -1,7 +1,8 @@
-import { openDB } from "./db.js?v=1796204707";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796204707";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796204707";
-import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796204707";
+import { openDB } from "./db.js?v=1796205756";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796205756";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796205756";
+import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796205756";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796205756";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -504,7 +505,7 @@ function currentAction() {
   for (const [id, p] of onlineOthers()) {
     const o = others[id] || p;
     if (Math.hypot(o.x - pos.x, o.y - pos.y) < NEAR_PLAYER) {
-      return { label: `⚔ Quiz-Duell gegen ${p.name} starten`, run: () => challenge(id) };
+      return { label: `⚔ Duell gegen ${p.name} starten (Quiz oder Mini-Game)`, run: () => challenge(id) };
     }
   }
   return null;
@@ -515,7 +516,10 @@ function updateHint() {
   const a = currentAction();
   const reg = regionAt(pos.x, pos.y);
   let text;
+  const facts = content.duelQuestions.filter((q) => q.fact);
+  const slot = Math.floor(now() / 15000);
   if (a) text = `▶ A / Leertaste: ${a.label}`;
+  else if (facts.length && slot % 2) text = `💡 Wusstest du? ${facts[(slot * 7919) % facts.length].fact}`;
   else if (reg && reg !== "hub") text = `${content.islands[reg]?.name || ""}: Lauf zu einer Posten-Beschriftung oder tippe sie an.`;
   else text = "Stadt: Lauf über die Brücken zu den vier Inseln, oder tippe einen Posten auf der Karte an.";
   if (text !== lastHint) { lastHint = text; $("#hint").textContent = text; }
@@ -735,7 +739,7 @@ function showInfo() {
     <p>🚶 Lauf mit den Pfeiltasten (oder WASD bzw. dem Steuerkreuz) über die Karte. Oder tippe einfach auf eine Stelle bzw. einen Posten – deine Figur läuft hin.</p>
     <p>📍 Auf den vier Inseln warten die <b>Posten</b>. Stell dich daneben und drück <b>A</b> (Leertaste/Enter) oder tippe die Beschriftung an. Für gelöste Posten gibt's Coins.</p>
     <p>👕 Hast du auf <b>allen vier Inseln</b> einen Posten gelöst, öffnet sich in der Stadt die <b>Garderobe</b> mit neuen Spielfiguren.</p>
-    <p>⚔ Triffst du jemanden, stell dich daneben und drück <b>A</b>: <b>Quiz-Duell</b>! Wer mehr richtig hat (bei Gleichstand: wer schneller ist), gewinnt ${content.settings.duelCoins} Coins.</p>
+    <p>⚔ Triffst du jemanden, stell dich daneben und drück <b>A</b>: <b>Duell</b>! Per Zufall gibt's ein Quiz oder ein kurzes Mini-Game (Schläger-Duell, Weltraum-Abwehr, Schlange oder Block-Stapler). Wer gewinnt, bekommt ${content.settings.duelCoins} Coins.</p>
     <p>🗺️ Mit dem Karten-Knopf siehst du die ganze Welt. Im Ranking siehst du deinen Platz.</p>
     <div class="row"><button class="btn" data-close>Alles klar!</button></div>`);
 }
@@ -764,7 +768,11 @@ async function challenge(otherId) {
   const pool = content.duelQuestions.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, DUEL_Q);
   const id = "d" + now().toString(36) + Math.random().toString(36).slice(2, 6);
   duelState = { id, phase: "waiting" };
-  await db.set(`duels/${id}`, { a: uid, b: otherId, aName: me.name, bName: other.name, aAv: me.avatar, bAv: other.avatar, qs: pool, status: "pending", created: now() });
+  const chance = Number(content.settings.miniGameChance ?? 50);
+  const kinds = Object.keys(MINI_GAMES);
+  const isGame = Math.random() * 100 < chance;
+  const extra = isGame ? { kind: "game", game: kinds[Math.floor(Math.random() * kinds.length)], seed: Math.floor(Math.random() * 2 ** 31) } : { kind: "quiz" };
+  await db.set(`duels/${id}`, { a: uid, b: otherId, aName: me.name, bName: other.name, aAv: me.avatar, bAv: other.avatar, qs: pool, status: "pending", created: now(), ...extra });
   SFX.duel();
   showDuel(`<h2>⚔ Herausforderung</h2>${vsHtml(me.name, me.avatar, other.name, other.avatar)}
     <p>Warte auf ${esc(other.name)} …</p><div class="row"><button class="btn btn-ghost" id="duel-cancel">Abbrechen</button></div>`);
@@ -800,7 +808,9 @@ function handleDuels() {
       duelState = { id, phase: "invited" };
       SFX.duel();
       showDuel(`<h2>⚔ Duell!</h2>${vsHtml(d.aName, d.aAv, me.name, me.avatar)}
-        <p>${esc(d.aName)} fordert dich zu einem Quiz-Duell heraus. ${DUEL_Q} Fragen, wer mehr richtig hat, gewinnt ${content.settings.duelCoins} Coins.</p>
+        <p>${esc(d.aName)} fordert dich heraus: ${d.kind === "game"
+          ? `<b>Mini-Game «${esc(MINI_GAMES[d.game]?.name)}»</b> (${MINI_GAMES[d.game]?.duration} Sekunden). Wer mehr Punkte holt, gewinnt`
+          : `<b>Quiz</b> mit ${DUEL_Q} Fragen. Wer mehr richtig hat, gewinnt`} ${content.settings.duelCoins} Coins.</p>
         <div class="row"><button class="btn btn-ghost" id="duel-no">Nein danke</button><button class="btn" id="duel-yes">Annehmen!</button></div>`);
       $("#duel-no").onclick = () => { db.update(`duels/${id}`, { status: "declined" }); endDuel(); };
       $("#duel-yes").onclick = () => db.update(`duels/${id}`, { status: "active", started: now() });
@@ -829,10 +839,48 @@ function startQuiz(id, d) {
   let n = 3;
   const tick = () => {
     if (duelState?.id !== id) return;
-    if (n > 0) { showDuel(`<h2>⚔ Duell</h2><p class="result-big">${n}</p>`); n--; setTimeout(tick, 700); }
+    const g = d.kind === "game" ? MINI_GAMES[d.game] : null;
+    if (n > 0) {
+      showDuel(`<h2>⚔ ${g ? "Mini-Game: " + esc(g.name) : "Quiz-Duell"}</h2>${g ? `<p>${esc(g.help)}</p>` : ""}<p class="result-big">${n}</p>`);
+      n--; setTimeout(tick, g ? 1300 : 700);
+    }
+    else if (g) playGame(id, d);
     else askQuestion(id, d);
   };
   tick();
+}
+
+// ---------- Mini-Game im Duell ----------
+async function playGame(id, d) {
+  const st = duelState;
+  if (!st || st.id !== id) return;
+  st.phase = "game";
+  const g = MINI_GAMES[d.game];
+  const other = d.a === uid ? d.b : d.a;
+  const oName = d.a === uid ? d.bName : d.aName;
+  showDuel(`<div class="mg-head"><h2>${esc(g.name)}</h2><div class="mg-vs">Du <b id="mg-me">0</b> : <b id="mg-them">0</b> ${esc(oName)}</div></div><div id="mg-host"></div>`);
+  let lastSend = 0, pending = null;
+  const send = (sc) => {
+    $("#mg-me") && ($("#mg-me").textContent = sc);
+    pending = sc;
+    if (now() - lastSend > 500) { lastSend = now(); db.update(`duels/${id}/live`, { [uid]: sc }); pending = null; }
+  };
+  const iv = setInterval(() => {
+    if (pending !== null && now() - lastSend > 500) { lastSend = now(); db.update(`duels/${id}/live`, { [uid]: pending }); pending = null; }
+    const t = duels[id]?.live?.[other];
+    if ($("#mg-them") && t !== undefined) $("#mg-them").textContent = t;
+  }, 250);
+  const score = await runMiniGame(d.game, $("#mg-host"), d.seed || 1, { onScore: send });
+  clearInterval(iv);
+  if (duelState?.id !== id) return;
+  await db.update(`duels/${id}`, { [`scores/${uid}`]: score, [`live/${uid}`]: score });
+  st.phase = "done";
+  setTimeout(() => {
+    if (duelState?.id !== id || duelState.phase !== "done") return;
+    showDuel(`<h2>${esc(g.name)}</h2><p>Du hast <b>${score} Punkte</b>. Warte auf ${esc(oName)} …</p>`);
+    checkResult(id, duels[id] || d);
+  }, 1200);
+  setTimeout(() => { if (duelState?.id === id && duelState.phase === "done") checkResult(id, duels[id] || d, true); }, 45_000);
 }
 
 function askQuestion(id, d) {
@@ -873,6 +921,12 @@ function askQuestion(id, d) {
   }, 100);
 }
 
+function factsHtml(d) {
+  const items = (d.qs || []).slice(0, DUEL_Q).map((qi) => content.duelQuestions[qi]).filter((q) => q && q.fact);
+  if (!items.length) return "";
+  return `<div class="facts"><b>💡 Wusstest du?</b>${items.map((q) => `<p>${esc(q.fact)}</p>`).join("")}</div>`;
+}
+
 function scoreOf(d, who) {
   const ans = d.answers?.[who] || {};
   let correct = 0, time = 0, count = 0;
@@ -888,12 +942,17 @@ function scoreOf(d, who) {
 async function checkResult(id, d, force = false) {
   if (!d || duelState?.id !== id || duelState.phase !== "done") return;
   const other = d.a === uid ? d.b : d.a;
+  const isGame = d.kind === "game";
   const mine = scoreOf(d, uid), theirs = scoreOf(d, other);
   const need = Math.min(DUEL_Q, d.qs.length);
-  if (!force && theirs.count < need) return;
+  const myPts = Number(d.scores?.[uid] ?? 0), theirPts = d.scores?.[other];
+  if (!force && (isGame ? theirPts === undefined : theirs.count < need)) return;
   duelState.phase = "result";
   let result = "draw";
-  if (mine.correct !== theirs.correct) result = mine.correct > theirs.correct ? "win" : "lose";
+  if (isGame) {
+    const tp = Number(theirPts ?? d.live?.[other] ?? 0);
+    if (myPts !== tp) result = myPts > tp ? "win" : "lose";
+  } else if (mine.correct !== theirs.correct) result = mine.correct > theirs.correct ? "win" : "lose";
   else if (mine.correct > 0 && Math.abs(mine.time - theirs.time) > 50) result = mine.time < theirs.time ? "win" : "lose";
 
   const coins = Number(content.settings.duelCoins) || 0;
@@ -905,8 +964,11 @@ async function checkResult(id, d, force = false) {
   const oName = d.a === uid ? d.bName : d.aName;
   const head = result === "win" ? "🏆 Gewonnen!" : result === "lose" ? "Verloren …" : "Unentschieden";
   showDuel(`<h2>${head}</h2>
-    <p>Du: ${mine.correct}/${need} richtig (${(mine.time / 1000).toFixed(1)} s)<br>${esc(oName)}: ${theirs.correct}/${need} richtig (${(theirs.time / 1000).toFixed(1)} s)${theirs.count < need ? " – nicht fertig gespielt" : ""}</p>
+    ${isGame
+      ? `<p>${esc(MINI_GAMES[d.game]?.name)}<br>Du: <b>${myPts} Punkte</b><br>${esc(oName)}: <b>${Number(theirPts ?? d.live?.[other] ?? 0)} Punkte</b>${theirPts === undefined ? " – nicht fertig gespielt" : ""}</p>`
+      : `<p>Du: ${mine.correct}/${need} richtig (${(mine.time / 1000).toFixed(1)} s)<br>${esc(oName)}: ${theirs.correct}/${need} richtig (${(theirs.time / 1000).toFixed(1)} s)${theirs.count < need ? " – nicht fertig gespielt" : ""}</p>`}
     ${result === "win" ? `<p class="result-big reward">+${coins} Coins</p>` : result === "lose" ? "<p>Nächstes Mal klappt's!</p>" : "<p>Keine Coins diesmal.</p>"}
+    ${isGame ? "" : factsHtml(d)}
     <div class="row"><button class="btn" id="duel-close">Weiter</button></div>`);
   $("#duel-close").onclick = endDuel;
 }
