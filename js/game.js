@@ -1,6 +1,6 @@
-import { openDB } from "./db.js?v=1796141822";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796141822";
-import { buildWorld, renderWorld, drawNode, walkable, T, TILE, W, H, ISLANDS, SLOTS } from "./world.js?v=1796141822";
+import { openDB } from "./db.js?v=1796196950";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796196950";
+import { buildWorld, renderWorld, drawNode, walkable, T, TILE, W, H, ISLANDS, SLOTS } from "./world.js?v=1796196950";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -11,7 +11,7 @@ function showFatal(msg) {
   d.textContent = "Fehler: " + msg;
   document.body.appendChild(d);
 }
-import { avatarCanvas, avatarDataURL, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted, NES } from "./sprites.js?v=1796141822";
+import { avatarCanvas, avatarDataURL, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted, NES } from "./sprites.js?v=1796196950";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -594,9 +594,23 @@ function islandTag(isl) {
   return `<span class="tag" style="background:${c.main};${isl === "yellow" || isl === "blue" ? "" : "color:#fcfcfc"}">${esc(content.islands[isl]?.name || c.label)}</span>`;
 }
 
+function safeUrl(u) { return /^https?:\/\//i.test(u || "") ? u : "#"; }
+function linksHtml(p) {
+  const links = (p.links || []).filter((l) => l && l.url);
+  if (!links.length) return "";
+  return `<div class="post-links">${links.map((l) => {
+    const yt = String(l.url).match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]+)|youtu\.be\/([\w-]+)|youtube\.com\/watch\?v=([\w-]+)/);
+    if (yt) {
+      const id = yt[1] || yt[2] || yt[3];
+      return `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}" title="${esc(l.label)}" allowfullscreen allow="encrypted-media; picture-in-picture"></iframe></div>`;
+    }
+    return `<a class="btn btn-small btn-ghost link-btn" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">↗ ${esc(l.label || l.url)}</a>`;
+  }).join("")}</div>`;
+}
+
 function openPost(p) {
   const solved = me?.solved?.[p.id];
-  let body = `${islandTag(p.island)}<h2>${esc(p.title)}</h2><p>${esc(p.text || "").replace(/\n/g, "<br>")}</p>`;
+  let body = `${islandTag(p.island)}<h2>${esc(p.title)}</h2><p>${esc(p.text || "").replace(/\n/g, "<br>")}</p>${linksHtml(p)}`;
   if (solved) {
     body += `<p class="solved-badge">✓ Gelöst! Du hast hier ${p.coins} Coins erhalten.</p><div class="row"><button class="btn" data-close>Weiter</button></div>`;
     return openModal(body);
@@ -628,7 +642,7 @@ function openPost(p) {
     $("#code-ok").onclick = check;
     $("#code-in").onkeydown = (e) => { if (e.key === "Enter") check(); };
   } else {
-    body += `<p class="reward">Belohnung: ${p.coins} Coins</p><div class="row"><button class="btn btn-ghost" data-close>Zurück</button><button class="btn btn-green" id="done-ok">Erledigt ✓</button></div>`;
+    body += `<p class="reward">Belohnung: ${p.coins} Coins</p><div class="row"><button class="btn btn-ghost" data-close>Zurück</button><button class="btn btn-green" id="done-ok">Posten erledigt ✓</button></div>`;
     openModal(body);
     $("#done-ok").onclick = () => solve(p);
   }

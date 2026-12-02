@@ -11,10 +11,10 @@ export const NES = {
 };
 
 export const ISLAND_COLORS = {
-  red:    { main: "#d82800", ground: "#f87858", dot: "#a81000", label: "Rot" },
-  blue:   { main: "#0078f8", ground: "#a4e4fc", dot: "#3cbcfc", label: "Blau" },
-  green:  { main: "#00a800", ground: "#00a800", dot: "#58d854", label: "Grün" },
-  yellow: { main: "#f8b800", ground: "#fce0a8", dot: "#f8b800", label: "Gelb" },
+  red:    { main: "#d82800", ground: "#f87858", dot: "#a81000", label: "Rot" },     // Vulkan
+  blue:   { main: "#0078f8", ground: "#9cb0a0", dot: "#6c8070", label: "Blau" },    // Felsen
+  green:  { main: "#00a800", ground: "#e4f4fc", dot: "#a4e4fc", label: "Grün" },    // Schnee
+  yellow: { main: "#f8b800", ground: "#00a800", dot: "#58d854", label: "Gelb" },    // Dschungel
   hub:    { main: "#58d854", ground: "#58d854", dot: "#00a800", label: "Hafen" },
 };
 

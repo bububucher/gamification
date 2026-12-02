@@ -1,6 +1,6 @@
-import { openDB, sha256 } from "./db.js?v=1796141822";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796141822";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796141822";
+import { openDB, sha256 } from "./db.js?v=1796196950";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796196950";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796196950";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -74,7 +74,7 @@ async function start() {
     toast("Alle Spieler:innen wurden entfernt.");
   };
   $("#add-post").onclick = () => {
-    draft.posts.push({ id: "p" + Date.now().toString(36), island: "red", title: "Neuer Posten", text: "", type: "code", code: "", coins: 10, question: "", options: [], answer: 0 });
+    draft.posts.push({ id: "p" + Date.now().toString(36), island: "red", title: "Neuer Posten", text: "", type: "done", code: "", coins: 5, question: "", options: [], answer: 0, links: [] });
     markDirty(); renderPosts();
   };
   $("#add-q").onclick = () => {
@@ -190,7 +190,11 @@ function renderPosts() {
   list.querySelectorAll("[data-f]").forEach((el) => {
     el.addEventListener("input", () => {
       const p = draft.posts[el.dataset.i], f = el.dataset.f;
-      if (f === "options") p.options = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      if (f === "links") p.links = el.value.split("\n").map((ln) => {
+        const [a, b] = ln.split("|").map((x) => x.trim());
+        return b ? { label: a, url: b } : a ? { label: a, url: a } : null;
+      }).filter(Boolean);
+      else if (f === "options") p.options = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
       else if (f === "coins") p.coins = Number(el.value) || 0;
       else if (f === "answer") p.answer = Math.max(0, (Number(el.value) || 1) - 1);
       else p[f] = el.value;
@@ -225,6 +229,7 @@ function postCard(p, i, n) {
     </div>
     <label>Titel <input ${f("title", p.title)}></label>
     <label>Beschreibung / Aufgabe <textarea data-i="${i}" data-f="text">${esc(p.text)}</textarea></label>
+    <label>Links (eine pro Zeile: Text | URL) <textarea data-i="${i}" data-f="links">${esc((p.links || []).map((l) => `${l.label} | ${l.url}`).join("\n"))}</textarea></label>
     <label>Lösungsart <select data-i="${i}" data-f="type">
       <option value="code" ${p.type === "code" ? "selected" : ""}>Lösungswort</option>
       <option value="quiz" ${p.type === "quiz" ? "selected" : ""}>Multiple Choice</option>

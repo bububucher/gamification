@@ -1,5 +1,5 @@
 // Weltkarte: 1 Hafen-Insel in der Mitte + 4 farbige Inseln
-import { NES, ISLAND_COLORS } from "./sprites.js?v=1796141822";
+import { NES, ISLAND_COLORS } from "./sprites.js?v=1796196950";
 
 export const TILE = 16;
 export const W = 64, H = 44;
@@ -7,10 +7,11 @@ export const W = 64, H = 44;
 export const T = { WATER: 0, LAND: 1, PATH: 2, BRIDGE: 3, NODE: 4, DECOR: 5, FLAG: 6, HOUSE: 7, SHOP: 8 };
 
 export const ISLANDS = {
-  red:    { cx: 15, cy: 11 },
-  blue:   { cx: 49, cy: 11 },
-  green:  { cx: 15, cy: 33 },
-  yellow: { cx: 49, cy: 33 },
+  // Anordnung wie auf dem Original-Spielplan
+  green:  { cx: 15, cy: 11 }, // Gamen im Unterricht (oben links, verschneit)
+  red:    { cx: 49, cy: 11 }, // Games (oben rechts, Vulkan)
+  yellow: { cx: 15, cy: 33 }, // Plattformen und Infos (unten links, Dschungel)
+  blue:   { cx: 49, cy: 33 }, // Zahlen und Fakten (unten rechts, Felsen)
 };
 const HUB = { cx: 32, cy: 22 };
 // Mögliche Posten-Plätze pro Insel (relativ zur Inselmitte), in Füll-Reihenfolge
@@ -166,26 +167,35 @@ function drawBridge(g, X, Y, world, x, y) {
 
 function drawDecor(g, X, Y, reg, kind) {
   const K = NES.black;
-  if (reg === "yellow" && kind !== 3) { // Kaktus
-    px(g, K, X + 6, Y + 2, 4, 13); px(g, NES.green, X + 7, Y + 3, 2, 11);
-    px(g, K, X + 2, Y + 6, 4, 5); px(g, NES.green, X + 3, Y + 7, 2, 3);
-    px(g, K, X + 10, Y + 4, 4, 5); px(g, NES.green, X + 11, Y + 5, 2, 3);
-    px(g, NES.green, X + 5, Y + 8, 2, 2); px(g, NES.green, X + 9, Y + 6, 2, 2);
+  if (reg === "yellow" && kind !== 3) { // Palme (Dschungel)
+    px(g, K, X + 7, Y + 6, 3, 10); px(g, NES.brown, X + 8, Y + 6, 1, 10);
+    px(g, K, X + 1, Y + 2, 14, 5); px(g, NES.lgreen, X + 2, Y + 3, 12, 3);
+    px(g, K, X + 3, Y + 1, 10, 2); px(g, NES.green, X + 4, Y + 2, 8, 1);
+    px(g, NES.green, X + 2, Y + 6, 3, 2); px(g, NES.green, X + 11, Y + 6, 3, 2);
+    px(g, NES.dbrown, X + 7, Y + 5, 3, 2);
     return;
   }
-  if (kind === 3) { // Felsen
+  if (kind === 3 || (reg === "blue" && kind === 1)) { // Felsen
     px(g, K, X + 3, Y + 6, 10, 8); px(g, NES.grey, X + 4, Y + 7, 8, 6); px(g, NES.white, X + 5, Y + 8, 3, 2); px(g, NES.dgrey, X + 8, Y + 11, 4, 2);
+    if (reg === "green") px(g, NES.white, X + 4, Y + 6, 8, 2);
     return;
   }
   if (kind === 2) { // Baum
-    const leaf = reg === "blue" ? NES.white : reg === "red" ? NES.orange : NES.lgreen;
-    const dark = reg === "blue" ? NES.lblue : reg === "red" ? NES.dred : NES.dgreen;
-    px(g, K, X + 3, Y + 1, 10, 10); px(g, leaf, X + 4, Y + 2, 8, 8); px(g, dark, X + 8, Y + 6, 3, 3); px(g, NES.white, X + 5, Y + 3, 2, 2);
+    const snow = reg === "green";
+    const leaf = snow ? NES.white : reg === "red" ? NES.orange : reg === "blue" ? NES.green : NES.lgreen;
+    const dark = snow ? NES.sky : reg === "red" ? NES.dred : NES.dgreen;
+    if (snow) { // Tanne mit Schnee
+      px(g, K, X + 6, Y + 1, 4, 2); px(g, K, X + 4, Y + 3, 8, 3); px(g, K, X + 2, Y + 6, 12, 5);
+      px(g, NES.dgreen, X + 7, Y + 2, 2, 1); px(g, NES.dgreen, X + 5, Y + 4, 6, 1); px(g, NES.dgreen, X + 3, Y + 7, 10, 3);
+      px(g, leaf, X + 6, Y + 3, 4, 1); px(g, leaf, X + 4, Y + 6, 8, 1); px(g, dark, X + 5, Y + 9, 6, 1);
+    } else {
+      px(g, K, X + 3, Y + 1, 10, 10); px(g, leaf, X + 4, Y + 2, 8, 8); px(g, dark, X + 8, Y + 6, 3, 3); px(g, NES.white, X + 5, Y + 3, 2, 2);
+    }
     px(g, K, X + 6, Y + 11, 4, 4); px(g, NES.brown, X + 7, Y + 11, 2, 4);
     return;
   }
-  // Busch mit Gesicht – im Stil alter Weltkarten
-  const b = reg === "blue" ? NES.white : NES.lgreen;
+  // Busch mit Gesicht
+  const b = reg === "green" ? NES.white : NES.lgreen;
   px(g, K, X + 2, Y + 4, 12, 10); px(g, K, X + 4, Y + 2, 8, 2);
   px(g, b, X + 3, Y + 5, 10, 8); px(g, b, X + 5, Y + 3, 6, 2);
   px(g, K, X + 6, Y + 7, 1, 2); px(g, K, X + 9, Y + 7, 1, 2);
