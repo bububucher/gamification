@@ -1,8 +1,8 @@
-import { openDB } from "./db.js?v=1796205756";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796205756";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796205756";
-import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796205756";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796205756";
+import { openDB } from "./db.js?v=1796206013";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796206013";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796206013";
+import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796206013";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206013";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -769,9 +769,13 @@ async function challenge(otherId) {
   const id = "d" + now().toString(36) + Math.random().toString(36).slice(2, 6);
   duelState = { id, phase: "waiting" };
   const chance = Number(content.settings.miniGameChance ?? 50);
-  const kinds = Object.keys(MINI_GAMES);
-  const isGame = Math.random() * 100 < chance;
-  const extra = isGame ? { kind: "game", game: kinds[Math.floor(Math.random() * kinds.length)], seed: Math.floor(Math.random() * 2 ** 31) } : { kind: "quiz" };
+  const cfg = content.settings.miniGames || {};
+  const kinds = Object.keys(MINI_GAMES).filter((k) => cfg[k]?.enabled !== false);
+  const isGame = kinds.length > 0 && Math.random() * 100 < chance;
+  const pick = kinds[Math.floor(Math.random() * kinds.length)];
+  const extra = isGame
+    ? { kind: "game", game: pick, seed: Math.floor(Math.random() * 2 ** 31), duration: Number(cfg[pick]?.duration) || MINI_GAMES[pick].duration }
+    : { kind: "quiz" };
   await db.set(`duels/${id}`, { a: uid, b: otherId, aName: me.name, bName: other.name, aAv: me.avatar, bAv: other.avatar, qs: pool, status: "pending", created: now(), ...extra });
   SFX.duel();
   showDuel(`<h2>⚔ Herausforderung</h2>${vsHtml(me.name, me.avatar, other.name, other.avatar)}
@@ -809,7 +813,7 @@ function handleDuels() {
       SFX.duel();
       showDuel(`<h2>⚔ Duell!</h2>${vsHtml(d.aName, d.aAv, me.name, me.avatar)}
         <p>${esc(d.aName)} fordert dich heraus: ${d.kind === "game"
-          ? `<b>Mini-Game «${esc(MINI_GAMES[d.game]?.name)}»</b> (${MINI_GAMES[d.game]?.duration} Sekunden). Wer mehr Punkte holt, gewinnt`
+          ? `<b>Mini-Game «${esc(MINI_GAMES[d.game]?.name)}»</b> (${d.duration || MINI_GAMES[d.game]?.duration} Sekunden). Wer mehr Punkte holt, gewinnt`
           : `<b>Quiz</b> mit ${DUEL_Q} Fragen. Wer mehr richtig hat, gewinnt`} ${content.settings.duelCoins} Coins.</p>
         <div class="row"><button class="btn btn-ghost" id="duel-no">Nein danke</button><button class="btn" id="duel-yes">Annehmen!</button></div>`);
       $("#duel-no").onclick = () => { db.update(`duels/${id}`, { status: "declined" }); endDuel(); };
@@ -870,7 +874,7 @@ async function playGame(id, d) {
     const t = duels[id]?.live?.[other];
     if ($("#mg-them") && t !== undefined) $("#mg-them").textContent = t;
   }, 250);
-  const score = await runMiniGame(d.game, $("#mg-host"), d.seed || 1, { onScore: send });
+  const score = await runMiniGame(d.game, $("#mg-host"), d.seed || 1, { onScore: send, duration: d.duration });
   clearInterval(iv);
   if (duelState?.id !== id) return;
   await db.update(`duels/${id}`, { [`scores/${uid}`]: score, [`live/${uid}`]: score });

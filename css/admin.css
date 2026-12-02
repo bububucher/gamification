@@ -46,3 +46,11 @@ body { font-size: 15px; }
 #pos-picker img { width: 100%; display: block; border-radius: 12px; }
 #pos-picker .marker { position: absolute; transform: translate(-50%, -50%); background: #fff; border: 3px solid var(--orange); border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 600; pointer-events: none; white-space: nowrap; }
 #pos-picker .other { position: absolute; transform: translate(-50%, -50%); background: rgba(255,255,255,.85); border-radius: 999px; padding: 1px 8px; font-size: 11px; pointer-events: none; white-space: nowrap; }
+
+.admin-note { font-size: 14px; color: var(--muted); margin: 0 0 14px; }
+label.inline { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink); font-weight: 500; }
+label.inline input { width: 80px; }
+.game-card.off { opacity: .6; }
+.switch { flex-direction: row !important; align-items: center; gap: 6px !important; cursor: pointer; }
+.switch input { width: 20px; height: 20px; accent-color: var(--green); }
+.try-overlay { z-index: 50; }

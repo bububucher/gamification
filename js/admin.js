@@ -1,7 +1,8 @@
-import { openDB, sha256 } from "./db.js?v=1796205756";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796205756";
-import { MAP, postXY } from "./map.js?v=1796205756";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796205756";
+import { openDB, sha256 } from "./db.js?v=1796206013";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796206013";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206013";
+import { MAP, postXY } from "./map.js?v=1796206013";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796206013";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,6 +64,7 @@ async function start() {
   renderPosts();
   renderQuestions();
   renderSettings();
+  renderGames();
   document.querySelectorAll(".save-content").forEach((b) => (b.onclick = saveContent));
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -310,6 +312,48 @@ function readSettings() {
   draft.settings.duelCooldownMin = Math.max(0, Number($("#s-cool").value) || 0);
   draft.settings.miniGameChance = Math.max(0, Math.min(100, Number($("#s-mini").value) || 0));
   for (const i of ISLAND_IDS) draft.islands[i] = { name: $("#i-" + i).value.trim() || ISLAND_COLORS[i].label };
+}
+
+// ---------------- Mini-Games ----------------
+const GAME_ICONS = { pong: "🏓", invaders: "👾", snake: "🐍", blocks: "🧱" };
+function renderGames() {
+  const cfg = draft.settings.miniGames;
+  $("#game-list").innerHTML = Object.entries(MINI_GAMES).map(([k, g]) => {
+    const c = cfg[k] || { enabled: true, duration: g.duration };
+    return `<div class="card game-card ${c.enabled === false ? "off" : ""}">
+      <div class="head"><h3>${GAME_ICONS[k] || "🎮"} ${esc(g.name)}</h3>
+        <label class="switch"><input type="checkbox" data-gk="${k}" data-gf="enabled" ${c.enabled !== false ? "checked" : ""}> <span>${c.enabled !== false ? "eingeschaltet" : "ausgeschaltet"}</span></label></div>
+      <p>${esc(g.help)}</p>
+      <label>Spielzeit (Sekunden) <input type="number" min="10" max="120" data-gk="${k}" data-gf="duration" value="${Number(c.duration) || g.duration}"></label>
+      <button type="button" class="btn btn-small btn-blue" data-try="${k}">▶ Ausprobieren</button>
+    </div>`;
+  }).join("");
+  $("#game-list").querySelectorAll("[data-gk]").forEach((el) => el.addEventListener("input", () => {
+    const k = el.dataset.gk;
+    cfg[k] = { ...(cfg[k] || { enabled: true, duration: MINI_GAMES[k].duration }) };
+    if (el.dataset.gf === "enabled") { cfg[k].enabled = el.checked; renderGames(); }
+    else cfg[k].duration = Math.max(10, Math.min(120, Number(el.value) || MINI_GAMES[k].duration));
+    markDirty();
+  }));
+  $("#game-list").querySelectorAll("[data-try]").forEach((b) => (b.onclick = () => tryGame(b.dataset.try)));
+}
+
+function tryGame(k) {
+  const g = MINI_GAMES[k];
+  const dur = Number(draft.settings.miniGames[k]?.duration) || g.duration;
+  const wrap = document.createElement("div");
+  wrap.className = "overlay try-overlay";
+  wrap.innerHTML = `<div class="panel modal-box duel-box">
+    <div class="mg-head"><h2>${esc(g.name)}</h2><button class="btn btn-small btn-ghost" id="try-close">Schliessen</button></div>
+    <p class="admin-note">${esc(g.help)}</p>
+    <div id="try-host"></div><p id="try-result" class="result-big"></p></div>`;
+  document.body.appendChild(wrap);
+  let closed = false;
+  wrap.querySelector("#try-close").onclick = () => { closed = true; wrap.remove(); };
+  runMiniGame(k, wrap.querySelector("#try-host"), Math.floor(Math.random() * 2 ** 31), { duration: dur }).then((score) => {
+    if (closed) return;
+    wrap.querySelector("#try-result").textContent = `${score} Punkte`;
+  });
 }
 
 let toastTimer;

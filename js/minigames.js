@@ -34,8 +34,9 @@ const PIECES = [
 // ------------------------------------------------------------
 // Rahmen: Canvas, Eingabe (Tastatur + Touch-Knöpfe), Zeitlimit
 // ------------------------------------------------------------
-export function runMiniGame(kind, host, seed, { onScore } = {}) {
-  const def = MINI_GAMES[kind] || MINI_GAMES.pong;
+export function runMiniGame(kind, host, seed, { onScore, duration } = {}) {
+  const def = { ...(MINI_GAMES[kind] || MINI_GAMES.pong) };
+  if (duration) def.duration = Math.max(5, Math.min(180, Number(duration)));
   host.innerHTML = `
     <div class="mg-top"><span class="mg-time">${def.duration}s</span><span class="mg-score">0 Punkte</span></div>
     <canvas class="mg-canvas" width="${W * 2}" height="${H * 2}"></canvas>
@@ -98,6 +99,13 @@ export function runMiniGame(kind, host, seed, { onScore } = {}) {
       host.querySelector(".mg-time").textContent = Math.ceil(left) + "s";
       host.querySelector(".mg-score").textContent = score + " Punkte";
       if (score !== lastSent) { lastSent = score; onScore && onScore(score); }
+      if (!host.isConnected) { // Fenster geschlossen: abbrechen
+        done = true;
+        window.removeEventListener("keydown", kd, true);
+        window.removeEventListener("keyup", ku, true);
+        resolve(score);
+        return;
+      }
       if (left <= 0) {
         done = true;
         window.removeEventListener("keydown", kd, true);

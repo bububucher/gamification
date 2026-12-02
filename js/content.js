@@ -19,6 +19,13 @@ export const DEFAULT_CONTENT = {
     duelCoins: 5,
     duelCooldownMin: 3,
     miniGameChance: 50, // Prozent der Duelle, die ein Mini-Game statt eines Quiz sind
+    // Mini-Games: an/aus und Spielzeit in Sekunden
+    miniGames: {
+      pong: { enabled: true, duration: 30 },
+      invaders: { enabled: true, duration: 30 },
+      snake: { enabled: true, duration: 30 },
+      blocks: { enabled: true, duration: 40 },
+    },
   },
   islands: {
     green:  { name: "Gamen im Unterricht" },
@@ -217,7 +224,10 @@ export function mergeContent(saved) {
   }
   const d = DEFAULT_CONTENT;
   return {
-    settings: { ...d.settings, ...(saved.settings || {}) },
+    settings: {
+      ...d.settings, ...(saved.settings || {}),
+      miniGames: { ...d.settings.miniGames, ...(saved.settings?.miniGames || {}) },
+    },
     islands: { ...d.islands, ...(saved.islands || {}) },
     posts: Array.isArray(saved.posts) ? saved.posts : d.posts,
     version: CONTENT_VERSION,
