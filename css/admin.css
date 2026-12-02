@@ -57,3 +57,7 @@ label.inline input { width: 80px; }
 
 .checks { display: flex; gap: 16px; flex-wrap: wrap; }
 #board-admin h3 { margin: 18px 0 8px; }
+
+#board-admin .admin-bar h3 { margin: 18px 0 0; }
+.board-admin-form { margin-bottom: 12px; }
+.board-admin-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

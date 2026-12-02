@@ -1,8 +1,8 @@
-import { openDB } from "./db.js?v=1796206758";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796206758";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796206758";
-import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796206758";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206758";
+import { openDB } from "./db.js?v=1796208440";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796208440";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796208440";
+import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796208440";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796208440";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -131,7 +131,7 @@ function enterGame() {
   $("#start").hidden = true;
   $("#game").hidden = false;
   let first = true;
-  unlockShown = false;
+  unlockShown = {};
   unsubMe && unsubMe();
   unsubMe = db.on(`players/${uid}`, (rec) => {
     if (!rec) { if (joined) kicked(); return; }
@@ -462,7 +462,7 @@ function draw() {
   }
 
   // Figuren
-  const R = Math.max(11, 16 * cam.s);
+  const R = Math.max(13, 19 * cam.s);
   const sprites = [];
   for (const [id, p] of onlineOthers()) {
     const o = others[id]; if (!o) continue;
@@ -571,23 +571,75 @@ function updateHud() {
   $("#hud-rank").textContent = `PLATZ ${place || "–"}/${list.length}`;
   $("#btn-avatar").style.opacity = isUnlocked() ? 1 : 0.5;
 
-  if (isUnlocked() && !me.unlocked && !unlockShown) {
-    unlockShown = true;
-    db.update(`players/${uid}`, { unlocked: true });
-    if (modalOpen()) pendingUnlock = true;
-    else showUnlock();
+  // Neue Figuren-Stufe freigeschaltet?
+  for (const tier of ["rare", "epic", "legendary"]) {
+    const seen = tier === "rare" ? me.unlocked : me.tiersSeen?.[tier];
+    if (tierUnlocked(tier) && !seen && !unlockShown[tier]) {
+      unlockShown[tier] = true;
+      db.update(`players/${uid}`, tier === "rare" ? { unlocked: true } : { [`tiersSeen/${tier}`]: true });
+      pendingUnlock = pendingUnlock || [];
+      pendingUnlock.push(tier);
+    }
   }
+  if (pendingUnlock && pendingUnlock.length && !modalOpen()) showUnlock();
 }
 
-let unlockShown = false, pendingUnlock = false;
+// Freischalt-Regeln der Figuren-Stufen
+function solvedCount() { return content.posts.filter((p) => me?.solved?.[p.id]).length; }
+function tierInfo(tier) {
+  const S = content.settings;
+  const needPosts = Number(S.tierEpicPosts ?? 15), needWins = Number(S.tierLegendWins ?? 3);
+  const isl = visitedIslands().size, islNeed = islandsWithPosts().length;
+  switch (tier) {
+    case "rare": return { ok: isUnlocked(), text: "Auf allen vier Inseln mindestens einen Posten lösen", have: isl, need: islNeed };
+    case "epic": return { ok: solvedCount() >= needPosts, text: `${needPosts} Posten lösen`, have: solvedCount(), need: needPosts };
+    case "legendary": return { ok: (me?.duelWins || 0) >= needWins, text: `${needWins} Duelle gewinnen`, have: me?.duelWins || 0, need: needWins };
+    default: return { ok: true, text: "", have: 0, need: 0 };
+  }
+}
+// Stufen bauen aufeinander auf: Episch braucht Selten, Legendär braucht Episch
+const TIER_ORDER = ["start", "rare", "epic", "legendary"];
+function tierInfoFull(tier) {
+  const i = TIER_ORDER.indexOf(tier);
+  const own = tierInfo(tier);
+  const prev = i > 1 ? tierInfoFull(TIER_ORDER[i - 1]) : { ok: true };
+  if (own.ok && !prev.ok) return { ...own, ok: false, text: `Zuerst «${TIERS[TIER_ORDER[i - 1]].name}» freischalten`, have: 0, need: 1 };
+  return own;
+}
+const tierUnlocked = (tier) => tierInfoFull(tier).ok;
+
+let unlockShown = {}, pendingUnlock = false;
 function showUnlock() {
-  pendingUnlock = false;
+  const tier = Array.isArray(pendingUnlock) ? pendingUnlock.shift() : "rare";
+  if (!pendingUnlock || !pendingUnlock.length) pendingUnlock = false;
+  const T = TIERS[tier];
+  const ids = UNLOCK_AVATARS.filter((id) => AVATARS[id].tier === tier);
   SFX.unlock();
   openModal(`
-      <h2>👕 Die Garderobe ist offen!</h2>
-      <p>Du hast alle vier Inseln besucht. Jetzt darfst du dir eine neue Spielfigur aussuchen – Schluss mit dem grauen Stein!</p>
+      <div class="unlock-head tier-${tier}"><span>${T.icon}</span> Neue Spielfiguren: ${T.name}!</div>
+      <p>${tier === "rare" ? "Du hast alle vier Inseln besucht. Schluss mit dem grauen Stein!" : tier === "epic" ? "Du hast schon viele Posten gelöst – dafür gibt's epische Figuren mit Aura und Effekten." : "Du hast Duelle gewonnen – jetzt bist du eine Legende!"}</p>
+      <div class="unlock-row">${ids.map((id) => `<canvas class="av-live" data-live="${id}" width="96" height="96"></canvas>`).join("")}</div>
       <div class="row"><button class="btn btn-ghost" data-close>Später</button><button class="btn" id="go-wardrobe">Zur Garderobe</button></div>`);
+  animateAvatars();
   $("#go-wardrobe").onclick = openWardrobe;
+}
+
+// Animierte Figuren-Vorschau in Dialogen
+let liveRaf = 0;
+function animateAvatars() {
+  cancelAnimationFrame(liveRaf);
+  const tick = () => {
+    const cvs = document.querySelectorAll("#modal-box canvas[data-live]");
+    if (!cvs.length || $("#modal").hidden) return;
+    const t = performance.now();
+    cvs.forEach((c) => {
+      const g2 = c.getContext("2d");
+      g2.clearRect(0, 0, c.width, c.height);
+      drawToken(g2, c.dataset.live, c.width / 2, c.height * 0.54, c.width * 0.26, { t });
+    });
+    liveRaf = requestAnimationFrame(tick);
+  };
+  liveRaf = requestAnimationFrame(tick);
 }
 
 function ranked() {
@@ -634,6 +686,7 @@ function toast(msg, ms = 2800) {
 // Dialoge
 // ============================================================
 function openModal(html) {
+  $("#modal-box").classList.remove("wide");
   $("#modal-box").innerHTML = html;
   $("#modal").hidden = false;
   $("#modal-box").querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeModal));
@@ -644,7 +697,7 @@ function closeModal() {
   $("#modal").hidden = true;
   if (boardUnsub) { boardUnsub(); boardUnsub = null; }
   held = null;
-  if (pendingUnlock && joined) setTimeout(showUnlock, 200);
+  if (pendingUnlock && pendingUnlock.length && joined) setTimeout(showUnlock, 200);
 }
 $("#modal").addEventListener("pointerdown", (e) => { if (e.target.id === "modal") closeModal(); });
 
@@ -779,16 +832,22 @@ function renderBoard(p, entries) {
 }
 
 function openWardrobe() {
-  const unlocked = isUnlocked();
-  const ids = [...STARTER_AVATARS, ...UNLOCK_AVATARS];
-  openModal(`<h2>👕 Garderobe</h2>
-    <p>${unlocked ? "Such dir eine Spielfigur aus!" : "Die neuen Spielfiguren gibt es erst, wenn du auf allen vier Inseln mindestens einen Posten gelöst hast."}</p>
-    <div class="avatar-grid">${ids.map((id) => {
-      const lock = !AVATARS[id].starter && !unlocked;
-      return `<button class="avatar-opt ${id === me.avatar ? "sel" : ""} ${lock ? "locked" : ""}" data-av="${id}" ${lock ? "disabled" : ""}>
-        <img src="${avatarDataURL(id)}" alt=""><span>${lock ? "🔒 " : ""}${esc(AVATARS[id].name)}</span></button>`;
-    }).join("")}</div>
+  const sections = ["start", "rare", "epic", "legendary"].map((tier) => {
+    const T = TIERS[tier];
+    const info = tierInfoFull(tier);
+    const ids = Object.keys(AVATARS).filter((id) => AVATARS[id].tier === tier);
+    const pct = info.need ? Math.min(100, Math.round((info.have / info.need) * 100)) : 100;
+    return `<div class="tier-sec tier-${tier} ${info.ok ? "" : "locked"}">
+      <div class="tier-title"><span>${T.icon} ${T.name}</span>${tier === "start" ? "" : info.ok ? '<span class="tier-ok">freigeschaltet</span>' : `<span class="tier-need">🔒 ${esc(info.text)} (${Math.min(info.have, info.need)}/${info.need})</span>`}</div>
+      ${tier !== "start" && !info.ok ? `<div class="tier-bar"><div style="width:${pct}%"></div></div>` : ""}
+      <div class="avatar-grid">${ids.map((id) => `<button class="avatar-opt ${id === me.avatar ? "sel" : ""}" data-av="${id}" ${info.ok ? "" : "disabled"}>
+        <canvas data-live="${id}" width="96" height="96"></canvas><span>${esc(AVATARS[id].name)}</span></button>`).join("")}</div>
+    </div>`;
+  }).join("");
+  openModal(`<h2>👕 Garderobe</h2><p class="hint-small">Spiel weiter, um seltenere Figuren freizuschalten!</p>${sections}
     <div class="row"><button class="btn" data-close>Fertig</button></div>`);
+  $("#modal-box").classList.add("wide");
+  animateAvatars();
   $("#modal-box").querySelectorAll("[data-av]").forEach((b) => (b.onclick = async () => {
     await db.update(`players/${uid}`, { avatar: b.dataset.av });
     SFX.coin();
@@ -810,7 +869,7 @@ function showInfo() {
     <p>🚶 Lauf mit den Pfeiltasten (oder WASD bzw. dem Steuerkreuz) über die Karte. Oder tippe einfach auf eine Stelle bzw. einen Posten – deine Figur läuft hin.</p>
     <p>★ Der Posten <b>Gamification</b> (gelbes Schild) ist <b>Pflicht</b> – den musst du auf jeden Fall lösen.</p>
     <p>📍 Auf den vier Inseln warten die <b>Posten</b>. Stell dich daneben und drück <b>A</b> (Leertaste/Enter) oder tippe die Beschriftung an. Für gelöste Posten gibt's Coins.</p>
-    <p>👕 Hast du auf <b>allen vier Inseln</b> einen Posten gelöst, öffnet sich in der Stadt die <b>Garderobe</b> mit neuen Spielfiguren.</p>
+    <p>👕 In der <b>Garderobe</b> (Stadt) warten neue Spielfiguren: 🥈 <b>Selten</b> nach allen vier Inseln, 💜 <b>Episch</b> nach ${content.settings.tierEpicPosts ?? 15} gelösten Posten, 🌈 <b>Legendär</b> nach ${content.settings.tierLegendWins ?? 3} gewonnenen Duellen.</p>
     <p>⚔ Triffst du jemanden, stell dich daneben und drück <b>A</b>: <b>Duell</b>! Per Zufall gibt's ein Quiz oder ein kurzes Mini-Game (Schläger-Duell, Weltraum-Abwehr, Schlange oder Block-Stapler). Wer gewinnt, bekommt ${content.settings.duelCoins} Coins.</p>
     <p>🗺️ Mit dem Karten-Knopf siehst du die ganze Welt. Im Ranking siehst du deinen Platz.</p>
     <div class="row"><button class="btn" data-close>Alles klar!</button></div>`);
@@ -1035,6 +1094,7 @@ async function checkResult(id, d, force = false) {
   if (result === "win" && !d.paid?.[uid]) {
     await db.update(`duels/${id}`, { [`paid/${uid}`]: true });
     await db.inc(`players/${uid}/coins`, coins);
+    await db.inc(`players/${uid}/duelWins`, 1);
   }
   result === "win" ? SFX.win() : result === "lose" ? SFX.lose() : SFX.open();
   const oName = d.a === uid ? d.bName : d.aName;

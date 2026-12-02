@@ -1,8 +1,8 @@
-import { openDB, sha256 } from "./db.js?v=1796206758";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796206758";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206758";
-import { MAP, postXY } from "./map.js?v=1796206758";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796206758";
+import { openDB, sha256 } from "./db.js?v=1796208440";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796208440";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796208440";
+import { MAP, postXY } from "./map.js?v=1796208440";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796208440";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -307,6 +307,8 @@ function renderSettings() {
   $("#s-sub").value = draft.settings.subtitle || "";
   $("#s-duel").value = draft.settings.duelCoins;
   $("#s-cool").value = draft.settings.duelCooldownMin;
+  $("#s-epic").value = draft.settings.tierEpicPosts ?? 15;
+  $("#s-legend").value = draft.settings.tierLegendWins ?? 3;
   $("#s-mini").value = draft.settings.miniGameChance ?? 50;
   for (const i of ISLAND_IDS) $("#i-" + i).value = draft.islands[i]?.name || "";
   document.querySelectorAll("#tab-settings input:not([type=password])").forEach((el) => (el.oninput = markDirty));
@@ -316,23 +318,73 @@ function readSettings() {
   draft.settings.subtitle = $("#s-sub").value.trim();
   draft.settings.duelCoins = Math.max(0, Number($("#s-duel").value) || 0);
   draft.settings.duelCooldownMin = Math.max(0, Number($("#s-cool").value) || 0);
+  draft.settings.tierEpicPosts = Math.max(1, Number($("#s-epic").value) || 15);
+  draft.settings.tierLegendWins = Math.max(1, Number($("#s-legend").value) || 3);
   draft.settings.miniGameChance = Math.max(0, Math.min(100, Number($("#s-mini").value) || 0));
   for (const i of ISLAND_IDS) draft.islands[i] = { name: $("#i-" + i).value.trim() || ISLAND_COLORS[i].label };
 }
 
 // ---------------- Pinnwände ----------------
+let boardsCache = {};
 function renderBoards(boards) {
+  boardsCache = boards;
+  if (document.activeElement?.closest?.(".board-admin-form")) return; // nicht beim Tippen neu zeichnen
   const posts = draft.posts.filter((p) => p.board || boards[p.id]);
   $("#board-admin").innerHTML = posts.map((p) => {
     const items = Object.entries(boards[p.id] || {}).filter(([, e]) => e && e.title).sort(([, a], [, b]) => (b.created || 0) - (a.created || 0));
-    return `<h3>📌 ${esc(p.title)} (${items.length})</h3>
+    return `<div class="admin-bar"><h3>📌 ${esc(p.title)} (${items.length})</h3>
+        <button class="btn btn-small btn-blue" data-badd="${esc(p.id)}">+ Game hinzufügen</button></div>
+      <form class="card board-admin-form" data-bform="${esc(p.id)}" hidden>
+        <input type="hidden" name="id">
+        <div class="two">
+          <label>Name des Games* <input name="title" maxlength="60" required></label>
+          <label>Stufe <select name="level"><option>Zyklus 1</option><option>Zyklus 2</option><option>Zyklus 3</option><option>Alle Stufen</option></select></label>
+        </div>
+        <div class="two">
+          <label>Fach / Thema <input name="subject" maxlength="40"></label>
+          <label>Link <input name="url" maxlength="300" placeholder="https://…"></label>
+        </div>
+        <label>Warum eignet es sich? <textarea name="note" maxlength="240" rows="2"></textarea></label>
+        <label>Angeheftet von <input name="by" maxlength="30" value="Kursleitung"></label>
+        <div class="row"><button type="button" class="btn btn-small btn-ghost" data-bcancel>Abbrechen</button><button class="btn btn-small btn-green">Speichern</button></div>
+      </form>
       <table class="admin-table"><thead><tr><th>Game</th><th>Stufe</th><th>Fach</th><th>Kommentar</th><th>Link</th><th>von</th><th></th></tr></thead><tbody>
       ${items.map(([id, e]) => `<tr><td><b>${esc(e.title)}</b></td><td>${esc(e.level || "")}</td><td>${esc(e.subject || "")}</td><td>${esc(e.note || "")}</td>
         <td>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">↗</a>` : ""}</td><td>${esc(e.by || "")}</td>
-        <td><button class="btn btn-small" data-bdel="${esc(p.id)}|${id}">Löschen</button></td></tr>`).join("") || `<tr><td colspan="7">Noch keine Einträge.</td></tr>`}
+        <td><div class="acts"><button class="btn btn-small btn-ghost" data-bedit="${esc(p.id)}|${id}">Bearbeiten</button><button class="btn btn-small" data-bdel="${esc(p.id)}|${id}">Löschen</button></div></td></tr>`).join("") || `<tr><td colspan="7">Noch keine Einträge.</td></tr>`}
       </tbody></table>`;
   }).join("") || "<p>Bei keinem Posten ist eine Pinnwand eingeschaltet. Das geht unter «Posten» pro Posten.</p>";
-  $("#board-admin").querySelectorAll("[data-bdel]").forEach((b) => (b.onclick = async () => {
+
+  const root = $("#board-admin");
+  const formFor = (pid) => root.querySelector(`[data-bform="${CSS.escape(pid)}"]`);
+  root.querySelectorAll("[data-badd]").forEach((b) => (b.onclick = () => {
+    const f = formFor(b.dataset.badd); f.reset(); f.id.value = ""; f.by.value = "Kursleitung"; f.hidden = false; f.title.focus();
+  }));
+  root.querySelectorAll("[data-bedit]").forEach((b) => (b.onclick = () => {
+    const [pid, id] = b.dataset.bedit.split("|");
+    const e = boardsCache[pid]?.[id]; if (!e) return;
+    const f = formFor(pid); f.hidden = false;
+    f.id.value = id; f.title.value = e.title || ""; f.level.value = e.level || "Alle Stufen"; f.subject.value = e.subject || "";
+    f.url.value = e.url || ""; f.note.value = e.note || ""; f.by.value = e.by || "";
+    f.scrollIntoView({ behavior: "smooth", block: "center" }); f.title.focus();
+  }));
+  root.querySelectorAll("[data-bcancel]").forEach((b) => (b.onclick = () => { b.closest("form").hidden = true; document.activeElement.blur(); renderBoards(boardsCache); }));
+  root.querySelectorAll("[data-bform]").forEach((f) => (f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const pid = f.dataset.bform;
+    const title = f.title.value.trim(); if (!title) return;
+    let url = f.url.value.trim(); if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+    const id = f.id.value || "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const old = boardsCache[pid]?.[id] || {};
+    await db.set(`boards/${pid}/${id}`, {
+      ...old, title, level: f.level.value, subject: f.subject.value.trim(), url, note: f.note.value.trim(),
+      by: f.by.value.trim(), uid: old.uid || "admin", created: old.created || Date.now(),
+    });
+    f.hidden = true; document.activeElement.blur();
+    toast(f.id.value ? "Eintrag gespeichert." : "Game angeheftet.");
+    renderBoards(boardsCache);
+  }));
+  root.querySelectorAll("[data-bdel]").forEach((b) => (b.onclick = async () => {
     const [pid, id] = b.dataset.bdel.split("|");
     if (!confirm("Diesen Eintrag von der Pinnwand löschen?")) return;
     await db.remove(`boards/${pid}/${id}`);
