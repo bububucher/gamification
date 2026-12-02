@@ -4,7 +4,7 @@
 export const MINI_GAMES = {
   pong:     { name: "Schläger-Duell",  duration: 30, help: "Bewege deinen Schläger mit ◀ ▶. Jeder Treffer gibt 1 Punkt, ein Ball am Computer vorbei 3 Punkte." },
   invaders: { name: "Weltraum-Abwehr", duration: 30, help: "Bewege dich mit ◀ ▶ und schiesse mit ● (Leertaste). Jedes Alien gibt 1 Punkt, eine ganze Welle 5 Extrapunkte." },
-  snake:    { name: "Schlange",        duration: 30, help: "Steuere mit den Pfeilen und friss die Äpfel (1 Punkt). Nicht in die Wand oder dich selbst beissen!" },
+  snake:    { name: "Schlange",        duration: 30, help: "Steuere mit den Pfeilen und friss die Äpfel (1 Punkt). Am Rand tauchst du auf der anderen Seite wieder auf – nur nicht dich selbst beissen!" },
   blocks:   { name: "Block-Stapler",   duration: 40, help: "◀ ▶ bewegen, ▲ drehen, ▼ schneller, ● fallen lassen. Volle Reihen geben viele Punkte." },
 };
 
@@ -267,8 +267,9 @@ const GAMES = {
         if (++tick < 7) { if (msg > 0) msg--; return score; }
         tick = 0;
         dir = next;
-        const h = [body[0][0] + dir[0], body[0][1] + dir[1]];
-        if (h[0] < 0 || h[1] < 0 || h[0] >= GW || h[1] >= GH || body.some((p) => p[0] === h[0] && p[1] === h[1])) {
+        // Am Rand verlassen = auf der anderen Seite wieder auftauchen
+        const h = [(body[0][0] + dir[0] + GW) % GW, (body[0][1] + dir[1] + GH) % GH];
+        if (body.some((p) => p[0] === h[0] && p[1] === h[1])) {
           score -= 2; msg = 40; reset(); return score;
         }
         body.unshift(h);
