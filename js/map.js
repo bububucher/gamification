@@ -1,5 +1,5 @@
 // Spielwelt = Original-Kartenbild vom Spielplan
-import { MASK } from "./mask.js?v=1796203943";
+import { MASK } from "./mask.js?v=1796204224";
 
 export const MAP = { w: 1668, h: 943, src: "assets/karte.jpg" };
 

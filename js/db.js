@@ -2,7 +2,7 @@
 //  - Firebase Realtime Database (echtes Multiplayer)
 //  - Lokaler Demo-Modus (localStorage + Sync zwischen Tabs)
 // Beide bieten dieselben Funktionen: get, set, update, remove, inc, on
-import { FIREBASE_CONFIG, GAME_ID } from "./config.js?v=1796203943";
+import { FIREBASE_CONFIG, SUPABASE_CONFIG, GAME_ID } from "./config.js?v=1796204224";
 
 const split = (p) => p.split("/").filter(Boolean);
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -92,9 +92,119 @@ async function firebaseDB(cfg) {
   };
 }
 
+// ---------- Supabase ----------
+// Tabelle items(coll, id, data jsonb). Sammlungen (players, duels) haben eine Zeile pro Eintrag,
+// alles andere (content, admin) ist eine Zeile in der Sammlung des Spiels.
+// Alle Daten werden lokal zwischengespeichert und per Realtime aktuell gehalten.
+const COLLECTIONS = ["players", "duels"];
+
+async function supabaseDB(cfg) {
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm");
+  const sb = createClient(cfg.url, cfg.anonKey, { realtime: { params: { eventsPerSecond: 20 } } });
+  const cache = new Map(); // "coll|id" -> data
+  const listeners = new Set();
+  const gamePrefix = `games/${GAME_ID}`;
+
+  // Pfad -> { coll, id, sub } ; id = null bedeutet ganze Sammlung
+  function parse(path) {
+    const s = split(path).slice(2); // ohne "games/<id>"
+    if (COLLECTIONS.includes(s[0])) return { coll: `${gamePrefix}/${s[0]}`, id: s[1] ?? null, sub: s.slice(2) };
+    return { coll: gamePrefix, id: s[0], sub: s.slice(1) };
+  }
+  function valueAt(path) {
+    const { coll, id, sub } = parse(path);
+    if (id === null) {
+      const out = {};
+      for (const [k, v] of cache) { const [c, i] = k.split("|"); if (c === coll) out[i] = v; }
+      return Object.keys(out).length ? out : null;
+    }
+    const row = cache.get(coll + "|" + id);
+    if (row === undefined) return null;
+    return clone(readAt(row, sub.join("/")) ?? (sub.length ? null : row));
+  }
+  const fire = () => {
+    for (const l of listeners) {
+      const v = valueAt(l.path);
+      const s = JSON.stringify(v);
+      if (s !== l.last) { l.last = s; l.cb(clone(v)); }
+    }
+  };
+  const setLocal = (coll, id, sub, val) => {
+    const key = coll + "|" + id;
+    if (!sub.length) { if (val === null || val === undefined) cache.delete(key); else cache.set(key, clone(val)); return; }
+    const row = clone(cache.get(key) || {});
+    writeAt(row, sub.join("/"), val);
+    cache.set(key, row);
+  };
+
+  async function loadAll() {
+    const { data, error } = await sb.from("items").select("coll,id,data").like("coll", `${gamePrefix}%`);
+    if (error) throw new Error("Supabase: " + error.message);
+    cache.clear();
+    for (const r of data) cache.set(r.coll + "|" + r.id, r.data);
+    fire();
+  }
+  await loadAll();
+
+  sb.channel("items-" + GAME_ID)
+    .on("postgres_changes", { event: "*", schema: "public", table: "items" }, (pl) => {
+      const r = pl.new && pl.new.coll ? pl.new : pl.old;
+      if (!r || !String(r.coll).startsWith(gamePrefix)) return;
+      if (pl.eventType === "DELETE") cache.delete(r.coll + "|" + r.id);
+      else cache.set(r.coll + "|" + r.id, pl.new.data);
+      fire();
+    })
+    .subscribe((status) => { if (status === "SUBSCRIBED") loadAll().catch(() => {}); });
+  // Sicherheitsnetz: bei Rückkehr in den Tab und regelmässig neu laden
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAll().catch(() => {}); });
+  setInterval(() => loadAll().catch(() => {}), 60_000);
+
+  const check = ({ error }) => { if (error) console.error("Supabase:", error.message); };
+  const patch = (coll, id, sub, value, inc = null) =>
+    sb.rpc("item_patch", { p_coll: coll, p_id: id, p_path: sub, p_value: value === undefined ? null : value, p_inc: inc }).then(check);
+
+  async function setPath(path, val) {
+    const { coll, id, sub } = parse(path);
+    if (id === null) { // ganze Sammlung ersetzen/löschen
+      for (const k of [...cache.keys()]) if (k.startsWith(coll + "|")) cache.delete(k);
+      fire();
+      await sb.from("items").delete().eq("coll", coll).then(check);
+      if (val) for (const [i, v] of Object.entries(val)) await setPath(path + "/" + i, v);
+      return;
+    }
+    setLocal(coll, id, sub, val); fire();
+    if (!sub.length) {
+      if (val === null || val === undefined) await sb.from("items").delete().eq("coll", coll).eq("id", id).then(check);
+      else await sb.from("items").upsert({ coll, id, data: val, updated_at: new Date().toISOString() }).then(check);
+    } else await patch(coll, id, sub, val);
+  }
+
+  return {
+    mode: "supabase",
+    async get(p) { return valueAt(p); },
+    set: setPath,
+    async update(p, obj) { await Promise.all(Object.entries(obj).map(([k, v]) => setPath(p + "/" + k, v))); },
+    remove: (p) => setPath(p, null),
+    async inc(p, n) {
+      const { coll, id, sub } = parse(p);
+      setLocal(coll, id, sub, (Number(readAt(cache.get(coll + "|" + id) || {}, sub.join("/"))) || 0) + n); fire();
+      await patch(coll, id, sub, null, n);
+    },
+    on(p, cb) {
+      const l = { path: p, cb, last: undefined };
+      listeners.add(l);
+      const v = valueAt(p);
+      l.last = JSON.stringify(v);
+      setTimeout(() => cb(clone(v)), 0);
+      return () => listeners.delete(l);
+    },
+  };
+}
+
 // Alle Pfade werden automatisch unter games/<GAME_ID>/ abgelegt.
 export async function openDB() {
-  const base = FIREBASE_CONFIG ? await firebaseDB(FIREBASE_CONFIG) : localDB();
+  const base = SUPABASE_CONFIG ? await supabaseDB(SUPABASE_CONFIG)
+    : FIREBASE_CONFIG ? await firebaseDB(FIREBASE_CONFIG) : localDB();
   const P = (p) => `games/${GAME_ID}/${p}`;
   return {
     mode: base.mode,

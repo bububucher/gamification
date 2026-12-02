@@ -23,23 +23,22 @@ Nach ca. 1 Minute läuft das Spiel unter `https://bububucher.github.io/Gamificat
 
 Ohne weitere Einrichtung läuft das Spiel im **Demo-Modus**: Alle Daten liegen nur im Browser des eigenen Geräts. Zum Testen kann man zwei Tabs öffnen. Das sind dann zwei Spieler:innen, die sich auch duellieren können.
 
-Damit alle Teilnehmenden gemeinsam spielen, braucht es eine kostenlose **Firebase Realtime Database**:
+Damit alle Teilnehmenden gemeinsam spielen, braucht es eine Datenbank. Empfohlen ist **Supabase** (kostenlos, Anmeldung mit GitHub, Server in Frankfurt):
 
-1. Auf <https://console.firebase.google.com> ein Projekt anlegen (Google Analytics nicht nötig).
-2. Links **Build → Realtime Database → Create database**. Als Standort *Belgium (europe-west1)* wählen und mit *locked mode* starten.
-3. Im Tab **Rules** Folgendes einfügen und **Publish** klicken:
-   ```json
-   {
-     "rules": {
-       "games": { ".read": true, ".write": true }
-     }
-   }
+1. Auf <https://supabase.com> mit GitHub anmelden, eine Organisation (Plan *Free*) und ein Projekt anlegen (Region *Central EU (Frankfurt)*).
+2. Im Projekt **SQL Editor → New query** öffnen, den Inhalt von [`supabase/schema.sql`](supabase/schema.sql) einfügen und **Run** klicken.
+3. Unter **Project Settings → API** die *Project URL* und den *anon / public key* kopieren.
+4. In `js/config.js` eintragen:
+   ```js
+   export const SUPABASE_CONFIG = { url: "https://xxxx.supabase.co", anonKey: "eyJ..." };
    ```
-4. **Projekteinstellungen (Zahnrad) → Allgemein → Meine Apps → Web-App hinzufügen (`</>`)**. Danach den angezeigten `firebaseConfig`-Block kopieren.
-5. In `js/config.js` die Zeile `export const FIREBASE_CONFIG = null;` durch den kopierten Block ersetzen. Wichtig ist, dass `databaseURL` darin vorkommt.
-6. Speichern und committen. Danach ist das Spiel im Multiplayer-Modus, und das gelbe Demo-Banner verschwindet.
+5. Speichern und committen. Danach läuft das Spiel im Multiplayer-Modus, und das gelbe Demo-Banner verschwindet.
 
-> **Hinweis zur Sicherheit:** Die Regeln oben erlauben allen mit dem Link, Spieldaten zu lesen und zu schreiben. Das Admin-Passwort schützt die Admin-Oberfläche, aber nicht die Datenbank selbst. Für einen Kurs ist das in der Regel ausreichend. Speichere deshalb keine sensiblen Personendaten im Spiel; Vornamen oder Spitznamen genügen.
+> **Hinweis:** Gratis-Projekte werden von Supabase nach rund einer Woche ohne Nutzung pausiert. Vor dem Kurs im Dashboard ggf. auf «Restore project» klicken.
+>
+> **Sicherheit:** Der *anon key* ist öffentlich (er steht im Code der Webseite). Alle mit dem Link können Spieldaten lesen und schreiben. Das Admin-Passwort schützt die Admin-Oberfläche, aber nicht die Datenbank selbst. Für einen Kurs reicht das in der Regel. Verwende im Spiel Vornamen oder Spitznamen, keine sensiblen Personendaten.
+
+Alternativ funktioniert auch Firebase (`FIREBASE_CONFIG` in `js/config.js`, benötigt ein Google-Konto).
 
 ## Neuer Kurs
 
