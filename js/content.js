@@ -18,6 +18,7 @@ export const DEFAULT_CONTENT = {
     subtitle: "Gamen, Games & Gamification",
     duelCoins: 5,
     duelCooldownMin: 3,
+    accessCode: "Lets7play!", // Zugangscode beim Start (leer = kein Code)
     tierEpicPosts: 15,  // Episch-Figuren ab so vielen gelösten Posten
     tierLegendWins: 3,  // Legendär-Figuren ab so vielen gewonnenen Duellen
     miniGameChance: 50, // Prozent der Duelle, die ein Mini-Game statt eines Quiz sind

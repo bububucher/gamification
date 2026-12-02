@@ -1,8 +1,8 @@
-import { openDB } from "./db.js?v=1796219722";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796219722";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796219722";
-import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796219722";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796219722";
+import { openDB } from "./db.js?v=1796221693";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796221693";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796221693";
+import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796221693";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796221693";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -102,7 +102,14 @@ function showStart(msg) {
     b.onclick = () => { chosen = id; grid.querySelectorAll(".avatar-opt").forEach((x) => x.classList.remove("sel")); b.classList.add("sel"); };
     grid.appendChild(b);
   }
+  const code = String(content.settings.accessCode || "").trim();
+  $("#code-wrap").hidden = !code;
   const go = async () => {
+    if (code && $("#code-input").value.trim() !== code) {
+      $("#start-error").textContent = "Der Zugangscode stimmt nicht. Du erhältst ihn von der Kursleitung.";
+      $("#code-input").focus();
+      return;
+    }
     const name = $("#name-input").value.trim().replace(/\s+/g, " ");
     if (name.length < 2) { $("#start-error").textContent = "Bitte mindestens 2 Zeichen eingeben."; return; }
     const taken = Object.values(players).some((p) => p.name?.toLowerCase() === name.toLowerCase());
@@ -119,6 +126,7 @@ function showStart(msg) {
   };
   $("#start-btn").onclick = go;
   $("#name-input").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  $("#code-input").onkeydown = (e) => { if (e.key === "Enter") go(); };
   setTimeout(() => $("#name-input").focus(), 50);
 }
 
@@ -688,6 +696,10 @@ function toast(msg, ms = 2800) {
 function openModal(html) {
   $("#modal-box").classList.remove("wide");
   $("#modal-box").innerHTML = html;
+  $("#modal-box").querySelectorAll("[data-yt] button").forEach((b) => (b.onclick = () => {
+    const ph = b.closest("[data-yt]");
+    ph.outerHTML = `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(ph.dataset.yt)}?autoplay=1" title="${esc(ph.dataset.title)}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe></div>`;
+  }));
   $("#modal").hidden = false;
   $("#modal-box").querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeModal));
   const f = $("#modal-box").querySelector("input, button:not([data-close])");
@@ -714,7 +726,11 @@ function linksHtml(p) {
     const yt = String(l.url).match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]+)|youtu\.be\/([\w-]+)|youtube\.com\/watch\?v=([\w-]+)/);
     if (yt) {
       const id = yt[1] || yt[2] || yt[3];
-      return `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}" title="${esc(l.label)}" allowfullscreen allow="encrypted-media; picture-in-picture"></iframe></div>`;
+      // Video erst nach Klick laden (Datenschutz: vorher keine Verbindung zu YouTube)
+      return `<div class="video-ph" data-yt="${esc(id)}" data-title="${esc(l.label)}">
+        <b>▶ ${esc(l.label)}</b>
+        <button type="button" class="btn btn-small">Video laden</button>
+        <p>Beim Laden wird eine Verbindung zu YouTube (Google) hergestellt.</p></div>`;
     }
     return `<a class="btn btn-small btn-ghost link-btn" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">↗ ${esc(l.label || l.url)}</a>`;
   }).join("")}</div>`;

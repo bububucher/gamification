@@ -1,8 +1,8 @@
-import { openDB, sha256 } from "./db.js?v=1796219722";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796219722";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796219722";
-import { MAP, postXY } from "./map.js?v=1796219722";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796219722";
+import { openDB, sha256 } from "./db.js?v=1796221693";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796221693";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796221693";
+import { MAP, postXY } from "./map.js?v=1796221693";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796221693";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -306,6 +306,7 @@ function renderSettings() {
   $("#s-title").value = draft.settings.title;
   $("#s-sub").value = draft.settings.subtitle || "";
   $("#s-duel").value = draft.settings.duelCoins;
+  $("#s-code").value = draft.settings.accessCode ?? "";
   $("#s-cool").value = draft.settings.duelCooldownMin;
   $("#s-epic").value = draft.settings.tierEpicPosts ?? 15;
   $("#s-legend").value = draft.settings.tierLegendWins ?? 3;
@@ -317,6 +318,7 @@ function readSettings() {
   draft.settings.title = $("#s-title").value.trim() || "SPIELPLAN";
   draft.settings.subtitle = $("#s-sub").value.trim();
   draft.settings.duelCoins = Math.max(0, Number($("#s-duel").value) || 0);
+  draft.settings.accessCode = $("#s-code").value.trim();
   draft.settings.duelCooldownMin = Math.max(0, Number($("#s-cool").value) || 0);
   draft.settings.tierEpicPosts = Math.max(1, Number($("#s-epic").value) || 15);
   draft.settings.tierLegendWins = Math.max(1, Number($("#s-legend").value) || 3);

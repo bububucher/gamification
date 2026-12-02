@@ -45,6 +45,12 @@ Alternativ funktioniert auch Firebase (`FIREBASE_CONFIG` in `js/config.js`, ben�
 Im Admin-Bereich: **Spieler:innen → «Kurs abschliessen: alle entfernen»**. Die Posten bleiben erhalten.
 Alternativ kann man in `js/config.js` einen neuen `GAME_ID` setzen. Dann startet eine komplett neue Runde.
 
+## Zugangscode & Rechtliches
+
+- Beim Start muss ein **Zugangscode** eingegeben werden (Standard: `Lets7play!`). Ändern oder abschalten (leer lassen) im Admin-Bereich unter **Einstellungen**. Der Code hält Unbefugte fern, ist aber kein echter Schutz der Datenbank.
+- [`datenschutz.html`](datenschutz.html) und [`impressum.html`](impressum.html) sind auf der Startseite und im Spiel verlinkt. Bei Änderungen (z. B. neue Dienste) bitte anpassen.
+- Die Schrift liegt lokal (`assets/fonts`), das YouTube-Video wird erst nach Klick geladen.
+
 ## Admin-Bereich
 
 Beim ersten Aufruf von `admin.html` legst du ein Passwort fest. Danach kannst du:

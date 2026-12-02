@@ -4,11 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>SPIELPLAN – Gamification</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2213%22 fill=%22%23f5b400%22 stroke=%22white%22 stroke-width=%223%22/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=1796219722">
+  <link rel="stylesheet" href="css/style.css?v=1796221693">
 </head>
 <body>
   <div id="demo-banner" hidden>Demo-Modus · Daten nur in diesem Browser · Zum Duell-Testen einen zweiten Tab öffnen</div>
@@ -27,10 +24,16 @@
         <label>Deine Spielfigur</label>
         <div id="starter-avatars" class="avatar-grid"></div>
         <p class="hint-small">Etwas langweilig? Löse auf allen vier Inseln einen Posten, dann öffnet sich die Garderobe mit neuen Figuren.</p>
+        <div id="code-wrap" hidden>
+          <label for="code-input">Zugangscode</label>
+          <input id="code-input" maxlength="40" autocomplete="off" placeholder="Code von der Kursleitung">
+        </div>
+        <p class="consent">Mit dem Start akzeptierst du, dass dein Spielname und Spielstand für die Dauer des Kurses gespeichert werden. <a href="datenschutz.html" target="_blank">Datenschutz</a></p>
         <button id="start-btn" class="btn btn-big">Los geht's ▶</button>
         <p id="start-error" class="error"></p>
       </div>
     </div>
+    <footer class="start-foot"><a href="datenschutz.html">Datenschutz</a> · <a href="impressum.html">Impressum</a></footer>
   </section>
 
   <!-- Spiel -->
@@ -77,6 +80,7 @@
       </aside>
     </div>
     <p class="keys-help">Pfeiltasten / WASD: laufen · Leertaste / Enter: Aktion · oder einfach auf die Karte klicken</p>
+    <footer class="site-foot"><a href="datenschutz.html" target="_blank">Datenschutz</a> · <a href="impressum.html" target="_blank">Impressum</a></footer>
   </section>
 
   <!-- Dialoge -->
@@ -84,6 +88,6 @@
   <div id="duel" class="overlay" hidden><div class="panel modal-box duel-box" id="duel-box"></div></div>
   <div id="toast" hidden></div>
 
-  <script type="module" src="js/game.js?v=1796219722"></script>
+  <script type="module" src="js/game.js?v=1796221693"></script>
 </body>
 </html>
