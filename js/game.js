@@ -1,40 +1,41 @@
-import { openDB } from "./db.js?v=1796196950";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796196950";
-import { buildWorld, renderWorld, drawNode, walkable, T, TILE, W, H, ISLANDS, SLOTS } from "./world.js?v=1796196950";
+import { openDB } from "./db.js?v=1796198826";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796198826";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796198826";
+import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796198826";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
 window.addEventListener("unhandledrejection", (e) => showFatal(e.reason?.message || String(e.reason)));
 function showFatal(msg) {
   const d = document.createElement("div");
-  d.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;background:#d82800;color:#fff;padding:10px;font:10px monospace;z-index:99";
+  d.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;background:#d8342b;color:#fff;padding:10px 14px;border-radius:12px;font:13px system-ui;z-index:99";
   d.textContent = "Fehler: " + msg;
   document.body.appendChild(d);
 }
-import { avatarCanvas, avatarDataURL, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted, NES } from "./sprites.js?v=1796196950";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const now = () => Date.now();
 const ONLINE_MS = 90_000;
 const UID_KEY = "gami-uid";
+const POS_VERSION = 2;        // Positionen in Bildpixeln der Original-Karte
+const NEAR_POST = 42, NEAR_PLAYER = 55, SPEED = 170; // Bildpixel / Sekunde
 
-let db, content, world, worldImgs;
+let db, content;
 let uid = null;
 let idStore = localStorage; // im Demo-Modus: pro Tab (sessionStorage), damit 2 Tabs = 2 Spieler:innen
-let me = null;            // eigener Datensatz aus der DB
+let me = null;
 let joined = false;
 let players = {};
 let duels = {};
-const nodePost = {};      // "x,y" -> post
-const nodeLabel = {};     // "x,y" -> "1".."8"
-const pos = { x: 0, y: 0, px: 0, py: 0, tx: 0, ty: 0, moving: false, dir: 1, step: 0 };
-const others = {};        // uid -> {px,py}
-let held = null;          // gehaltene Richtung
+const pos = { x: START.x, y: START.y, moving: false, step: 0, target: null };
+const others = {};
+const keys = new Set();
 let lastRegion = null;
-let wrongLock = {};       // postId -> timestamp
+let wrongLock = {};
+let held = null; // (Kompatibilität: wird beim Schliessen von Dialogen zurückgesetzt)
+const mapImg = new Image();
 
-// Speicher, der auch bei blockiertem Browser-Speicher funktioniert
 function safeStore(st) {
   const mem = {};
   return {
@@ -54,20 +55,15 @@ async function init() {
   if (db.mode === "demo") { $("#demo-banner").hidden = false; idStore = sessionStorage; }
   idStore = safeStore(idStore);
   uid = idStore.getItem(UID_KEY);
-  try { await Promise.race([document.fonts.load("8px 'Press Start 2P'"), new Promise((r) => setTimeout(r, 1500))]); } catch {}
+  mapImg.src = MAP.src;
 
   db.on("content", (c) => {
     content = mergeContent(c);
-    $("#start-title").textContent = content.settings.title;
-    $("#start-sub").textContent = content.settings.subtitle || "";
-    document.title = content.settings.title + " – Gamification";
-    mapPosts();
+    applyTitles();
     if (joined) updateHud();
   });
   content = mergeContent(await db.get("content"));
-  mapPosts();
-  $("#start-title").textContent = content.settings.title;
-  $("#start-sub").textContent = content.settings.subtitle || "";
+  applyTitles();
 
   db.on("players", (p) => {
     players = p || {};
@@ -79,53 +75,13 @@ async function init() {
   else showStart();
 }
 
-let worldSig = "";
-function mapPosts() {
-  // Welt passend zur Anzahl Posten pro Insel (neu) aufbauen
-  const counts = {};
-  for (const isl of ISLAND_IDS) counts[isl] = Math.min(SLOTS.length, content.posts.filter((p) => p.island === isl).length);
-  const sig = JSON.stringify(counts);
-  if (sig !== worldSig) {
-    worldSig = sig;
-    world = buildWorld(counts);
-    worldImgs = [renderWorld(world, 0), renderWorld(world, 1)];
-    if (joined && !walkable(world, pos.x, pos.y)) {
-      pos.x = pos.tx = world.start.x; pos.y = pos.ty = world.start.y;
-      pos.px = pos.x * TILE; pos.py = pos.y * TILE; pos.moving = false;
-    }
-  }
-  for (const k of Object.keys(nodePost)) { delete nodePost[k]; delete nodeLabel[k]; }
-  for (const isl of ISLAND_IDS) {
-    const list = content.posts.filter((p) => p.island === isl).slice(0, SLOTS.length);
-    const I = ISLANDS[isl];
-    list.forEach((p, i) => {
-      const [dx, dy] = SLOTS[i];
-      const key = `${I.cx + dx},${I.cy + dy}`;
-      nodePost[key] = p;
-      nodeLabel[key] = wrapTitle(p.title);
-    });
-  }
+function applyTitles() {
+  $("#start-title").textContent = content.settings.title;
+  $("#start-sub").textContent = content.settings.subtitle || "";
+  document.title = content.settings.title + " – Gamification";
 }
 
-function wrapTitle(t, max = 15) {
-  // lange Wörter an Bindestrichen bzw. hart umbrechen
-  const words = String(t || "").split(/\s+/).flatMap((w) => {
-    if (w.length <= max) return [w];
-    const parts = w.split(/(?<=-)/);
-    const out = [];
-    for (const part of parts) for (let i = 0; i < part.length; i += max) out.push(part.slice(i, i + max));
-    return out;
-  });
-  const lines = [""];
-  for (const w of words) {
-    const cur = lines[lines.length - 1];
-    if (!cur) lines[lines.length - 1] = w;
-    else if ((cur + " " + w).length <= max) lines[lines.length - 1] = cur + " " + w;
-    else lines.push(w);
-  }
-  if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].slice(0, max - 1) + "…"; }
-  return lines.map((l) => (l.length > max ? l.slice(0, max - 1) + "…" : l));
-}
+const postsOf = () => content.posts.filter((p) => ISLAND_IDS.includes(p.island));
 
 // ============================================================
 // Startbildschirm
@@ -139,6 +95,7 @@ function showStart(msg) {
   grid.innerHTML = "";
   for (const id of STARTER_AVATARS) {
     const b = document.createElement("button");
+    b.type = "button";
     b.className = "avatar-opt" + (id === chosen ? " sel" : "");
     b.innerHTML = `<img src="${avatarDataURL(id)}" alt=""><span>${esc(AVATARS[id].name)}</span>`;
     b.onclick = () => { chosen = id; grid.querySelectorAll(".avatar-opt").forEach((x) => x.classList.remove("sel")); b.classList.add("sel"); };
@@ -153,7 +110,7 @@ function showStart(msg) {
     uid = "p" + now().toString(36) + Math.random().toString(36).slice(2, 7);
     idStore.setItem(UID_KEY, uid);
     await db.set(`players/${uid}`, {
-      name, avatar: chosen, coins: 0, x: world.start.x, y: world.start.y, dir: 1,
+      name, avatar: chosen, coins: 0, x: START.x, y: START.y, pv: POS_VERSION,
       created: now(), lastSeen: now(),
     });
     $("#start-btn").disabled = false;
@@ -176,20 +133,17 @@ function enterGame() {
   unlockShown = false;
   unsubMe && unsubMe();
   unsubMe = db.on(`players/${uid}`, (rec) => {
-    if (!rec) {
-      if (joined) kicked();
-      return;
-    }
+    if (!rec) { if (joined) kicked(); return; }
     const prevCoins = me?.coins;
     me = rec;
     if (first) {
       first = false;
       joined = true;
-      pos.x = pos.tx = rec.x ?? world.start.x;
-      pos.y = pos.ty = rec.y ?? world.start.y;
-      if (!walkable(world, pos.x, pos.y)) { pos.x = pos.tx = world.start.x; pos.y = pos.ty = world.start.y; }
-      pos.px = pos.x * TILE; pos.py = pos.y * TILE;
-      lastRegion = world.region[pos.y][pos.x];
+      let x = rec.x, y = rec.y;
+      if (rec.pv !== POS_VERSION) { [x, y] = [START.x, START.y]; db.update(`players/${uid}`, { x, y, pv: POS_VERSION }); }
+      else if (!walkable(x, y)) [x, y] = nearestWalkable(x, y);
+      pos.x = x; pos.y = y; pos.target = null;
+      lastRegion = regionAt(x, y);
       setupInput();
       resize();
       if (!loopStarted) { loopStarted = true; requestAnimationFrame(loop); }
@@ -223,22 +177,19 @@ function heartbeat() {
 }
 
 // ============================================================
-// Eingabe
+// Eingabe: Tastatur, Steuerkreuz, Antippen der Karte
 // ============================================================
 const KEYMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right" };
 let inputReady = false;
+let overview = false;
 function setupInput() {
   if (inputReady) return;
   inputReady = true;
-  const heldKeys = [];
   window.addEventListener("keydown", (e) => {
-    if (e.target.matches("input, textarea, select")) return;
+    if (e.target.matches?.("input, textarea, select")) return;
     const d = KEYMAP[e.key];
-    if (d) {
-      e.preventDefault();
-      if (!heldKeys.includes(d)) heldKeys.push(d);
-      held = heldKeys[heldKeys.length - 1];
-    } else if (e.key === " " || e.key === "Enter") {
+    if (d) { e.preventDefault(); keys.add(d); pos.target = null; }
+    else if (e.key === " " || e.key === "Enter") {
       if (modalOpen()) return;
       e.preventDefault();
       action();
@@ -246,18 +197,12 @@ function setupInput() {
       if (!$("#modal").hidden) closeModal();
     }
   });
-  window.addEventListener("keyup", (e) => {
-    const d = KEYMAP[e.key];
-    if (!d) return;
-    const i = heldKeys.indexOf(d);
-    if (i >= 0) heldKeys.splice(i, 1);
-    held = heldKeys[heldKeys.length - 1] || null;
-  });
-  window.addEventListener("blur", () => { heldKeys.length = 0; held = null; });
+  window.addEventListener("keyup", (e) => { const d = KEYMAP[e.key]; if (d) keys.delete(d); });
+  window.addEventListener("blur", () => keys.clear());
 
   document.querySelectorAll(".dpad button").forEach((b) => {
-    const down = (e) => { e.preventDefault(); held = b.dataset.dir; b.classList.add("held"); };
-    const up = (e) => { e.preventDefault(); if (held === b.dataset.dir) held = null; b.classList.remove("held"); };
+    const down = (e) => { e.preventDefault(); keys.add(b.dataset.dir); pos.target = null; b.classList.add("held"); };
+    const up = (e) => { e.preventDefault(); keys.delete(b.dataset.dir); b.classList.remove("held"); };
     b.addEventListener("pointerdown", down);
     b.addEventListener("pointerup", up);
     b.addEventListener("pointerleave", up);
@@ -265,11 +210,28 @@ function setupInput() {
   });
   $("#btn-a").addEventListener("pointerdown", (e) => { e.preventDefault(); if (!modalOpen()) action(); });
 
+  // Karte antippen: hinlaufen. Tippt man auf eine Posten-Beschriftung, läuft man zum Posten.
+  cv.addEventListener("pointerdown", (e) => {
+    if (modalOpen()) return;
+    const r = cv.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    const [wx, wy] = toWorld(sx, sy);
+    const hit = labelHits.find((h) => sx >= h.x0 && sx <= h.x1 && sy >= h.y0 && sy <= h.y1);
+    let [tx, ty] = hit ? hit.target : [wx, wy];
+    [tx, ty] = nearestWalkable(tx, ty);
+    const path = findPath(pos.x, pos.y, tx, ty);
+    if (!path) { toast("Dorthin gibt es keinen Weg."); return; }
+    pos.target = { x: tx, y: ty, path, onArrive: hit?.onArrive };
+    if (overview) { overview = false; $("#btn-map").classList.remove("on"); }
+  });
+
   $("#btn-avatar").onclick = openWardrobe;
+  $("#btn-info").onclick = showInfo;
+  $("#btn-map").onclick = () => { overview = !overview; $("#btn-map").classList.toggle("on", overview); };
   $("#btn-sound").onclick = () => {
     const m = $("#btn-sound").classList.toggle("off");
     setMuted(m);
-    $("#btn-sound").textContent = m ? "×" : "♪";
+    $("#btn-sound").textContent = m ? "🔇" : "🔊";
   };
   $("#btn-rank").onclick = () => {
     const r = $("#ranking");
@@ -286,79 +248,125 @@ const modalOpen = () => !$("#modal").hidden || !$("#duel").hidden;
 // ============================================================
 const cv = $("#screen");
 const g = cv.getContext("2d");
-let VW = 20, VH = 15;
-const S = 2; // interne Auflösung x2, damit Schrift (Namen, Posten-Titel) lesbar bleibt
+let CW = 960, CH = 540, DPR = 1;
+let cam = { x: 0, y: 0, s: 1 };
+let labelHits = [];
+
 function resize() {
-  const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 700;
-  VW = portrait ? 15 : 20;
-  VH = portrait ? 15 : 14;
-  cv.width = VW * TILE * S;
-  cv.height = VH * TILE * S;
-  g.imageSmoothingEnabled = false;
+  const stage = $("#stage");
+  CW = Math.max(280, stage.clientWidth);
+  const portrait = window.innerHeight > window.innerWidth;
+  CH = Math.round(portrait ? Math.min(CW * 1.15, window.innerHeight * 0.62) : Math.min(CW * MAP.h / MAP.w, window.innerHeight * 0.78));
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(CW * DPR);
+  cv.height = Math.round(CH * DPR);
+  cv.style.height = CH + "px";
 }
+
+function updateCamera() {
+  // Übersicht: ganze Karte. Sonst: mitlaufen mit Zoom.
+  const fit = Math.min(CW / MAP.w, CH / MAP.h);
+  const target = overview ? fit : Math.max(fit, Math.min(1.25, CW / (CW < 600 ? 560 : 950)));
+  cam.s += (target - cam.s) * 0.15;
+  const vw = CW / cam.s, vh = CH / cam.s;
+  let cx = overview ? MAP.w / 2 : pos.x, cy = overview ? MAP.h / 2 : pos.y;
+  const x = vw >= MAP.w ? (MAP.w - vw) / 2 : clamp(cx - vw / 2, 0, MAP.w - vw);
+  const y = vh >= MAP.h ? (MAP.h - vh) / 2 : clamp(cy - vh / 2, 0, MAP.h - vh);
+  cam.x += (x - cam.x) * 0.2;
+  cam.y += (y - cam.y) * 0.2;
+}
+const toScreen = (x, y) => [(x - cam.x) * cam.s, (y - cam.y) * cam.s];
+const toWorld = (sx, sy) => [sx / cam.s + cam.x, sy / cam.s + cam.y];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ============================================================
 // Spielschleife
 // ============================================================
-const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const SPEED = 2; // Pixel pro Frame
+let lastT = performance.now();
+let lastSync = 0;
 let frameNo = 0;
 
-function loop() {
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000 || 0);
+  lastT = t;
   frameNo++;
-  if (joined) { update(); draw(); }
+  if (joined) { update(dt); draw(); }
   requestAnimationFrame(loop);
 }
 
-function update() {
-  if (!pos.moving && held && !modalOpen()) {
-    const [dx, dy] = DIRS[held];
-    if (dx) pos.dir = dx;
-    const nx = pos.x + dx, ny = pos.y + dy;
-    if (walkable(world, nx, ny)) {
-      pos.tx = nx; pos.ty = ny; pos.moving = true;
-    } else if (frameNo % 20 === 0) SFX.bump();
-  }
-  if (pos.moving) {
-    const gx = pos.tx * TILE, gy = pos.ty * TILE;
-    pos.px += Math.sign(gx - pos.px) * SPEED;
-    pos.py += Math.sign(gy - pos.py) * SPEED;
-    pos.step++;
-    if (pos.px === gx && pos.py === gy) {
-      pos.moving = false;
-      pos.x = pos.tx; pos.y = pos.ty;
-      arrived();
+function tryMove(dx, dy) {
+  const nx = pos.x + dx, ny = pos.y + dy;
+  if (walkable(nx, ny)) { pos.x = nx; pos.y = ny; return true; }
+  if (dx && walkable(pos.x + dx, pos.y)) { pos.x += dx; return true; }
+  if (dy && walkable(pos.x, pos.y + dy)) { pos.y += dy; return true; }
+  return false;
+}
+
+function update(dt) {
+  let vx = 0, vy = 0;
+  if (!modalOpen()) {
+    if (keys.has("left")) vx -= 1;
+    if (keys.has("right")) vx += 1;
+    if (keys.has("up")) vy -= 1;
+    if (keys.has("down")) vy += 1;
+    if (!vx && !vy && pos.target) {
+      const wp = pos.target.path?.[0] || [pos.target.x, pos.target.y];
+      const dx = wp[0] - pos.x, dy = wp[1] - pos.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 5) {
+        if (pos.target.path && pos.target.path.length > 1) pos.target.path.shift();
+        else {
+          const cb = pos.target.onArrive;
+          pos.target = null;
+          cb && cb();
+        }
+      } else { vx = dx / d; vy = dy / d; }
     }
   }
-  // andere Spieler:innen sanft nachziehen
+  const len = Math.hypot(vx, vy);
+  const wasMoving = pos.moving;
+  pos.moving = false;
+  if (len) {
+    const step = SPEED * dt;
+    if (tryMove((vx / len) * step, (vy / len) * step)) { pos.moving = true; pos.step += dt; }
+    else if (pos.target) {
+      // blockiert: Weg neu berechnen (max. 3 Versuche)
+      pos.target.retries = (pos.target.retries || 0) + 1;
+      const path = pos.target.retries <= 3 && findPath(pos.x, pos.y, pos.target.x, pos.target.y);
+      if (path) pos.target.path = path; else pos.target = null;
+    }
+  }
+  const t = now();
+  if ((pos.moving && t - lastSync > 250) || (wasMoving && !pos.moving)) {
+    lastSync = t;
+    db.update(`players/${uid}`, { x: Math.round(pos.x * 10) / 10, y: Math.round(pos.y * 10) / 10, lastSeen: t });
+  }
+  if (wasMoving && !pos.moving) arrived();
+  if (pos.moving) {
+    const reg = regionAt(pos.x, pos.y);
+    if (reg !== lastRegion) {
+      lastRegion = reg;
+      showBanner(reg === "hub" ? "Stadt" : content.islands[reg]?.name || reg, ISLAND_COLORS[reg].main);
+    }
+  }
   for (const [id, p] of Object.entries(players)) {
     if (id === uid) continue;
-    const o = others[id] || (others[id] = { px: (p.x ?? 0) * TILE, py: (p.y ?? 0) * TILE, step: 0 });
-    const gx = (p.x ?? 0) * TILE, gy = (p.y ?? 0) * TILE;
-    if (Math.abs(gx - o.px) > TILE * 3 || Math.abs(gy - o.py) > TILE * 3) { o.px = gx; o.py = gy; }
-    if (o.px !== gx || o.py !== gy) {
-      o.px += Math.sign(gx - o.px) * SPEED; o.py += Math.sign(gy - o.py) * SPEED; o.step++;
-    }
+    const o = others[id] || (others[id] = { x: p.x ?? START.x, y: p.y ?? START.y, step: 0 });
+    const tx = p.pv === POS_VERSION ? p.x : START.x, ty = p.pv === POS_VERSION ? p.y : START.y;
+    if (Math.hypot(tx - o.x, ty - o.y) > 300) { o.x = tx; o.y = ty; }
+    const ox = o.x, oy = o.y;
+    o.x += (tx - o.x) * 0.15; o.y += (ty - o.y) * 0.15;
+    if (Math.hypot(o.x - ox, o.y - oy) > 0.3) o.step += dt;
   }
 }
 
-function arrived() {
-  db.update(`players/${uid}`, { x: pos.x, y: pos.y, dir: pos.dir, lastSeen: now() });
-  const reg = world.region[pos.y][pos.x];
-  if (reg && reg !== lastRegion) {
-    lastRegion = reg;
-    const name = reg === "hub" ? "Hafen" : content.islands[reg]?.name || reg;
-    showBanner(name, ISLAND_COLORS[reg].main);
-  }
-  updateHint();
-}
+function arrived() { updateHint(); }
 
 let bannerTimer;
 function showBanner(text, color) {
   const b = $("#island-banner");
   b.textContent = text;
-  b.style.borderColor = color;
-  b.style.color = color === ISLAND_COLORS.hub.main ? "#fcfcfc" : color;
+  b.style.background = color;
   b.hidden = false;
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => (b.hidden = true), 2200);
@@ -366,98 +374,136 @@ function showBanner(text, color) {
 
 function onlineOthers() {
   const t = now();
-  return Object.entries(players).filter(([id, p]) => id !== uid && t - (p.lastSeen || 0) < ONLINE_MS);
+  return Object.entries(players).filter(([id, p]) => id !== uid && p && p.name && t - (p.lastSeen || 0) < ONLINE_MS);
+}
+
+function roundRect(x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function pill(text, sx, sy, { bg = "#fff", fg = "#1d2b3a", border = null, size = 12, glow = false } = {}) {
+  g.font = `600 ${size}px Fredoka, "Trebuchet MS", sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + size * 1.2;
+  const h = Math.round(size * 1.7);
+  const x = Math.round(sx - w / 2), y = Math.round(sy - h / 2);
+  g.save();
+  if (glow) { g.shadowColor = "rgba(255,220,80,.95)"; g.shadowBlur = 14; }
+  else { g.shadowColor = "rgba(0,0,0,.35)"; g.shadowBlur = 4; g.shadowOffsetY = 1; }
+  g.fillStyle = bg;
+  roundRect(x, y, w, h, h / 2); g.fill();
+  g.restore();
+  if (border) { g.lineWidth = 2; g.strokeStyle = border; roundRect(x, y, w, h, h / 2); g.stroke(); }
+  g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(text, sx, sy + 1);
+  return { x0: x, y0: y, x1: x + w, y1: y + h };
 }
 
 function draw() {
-  const camX = clamp(pos.px + 8 - (VW * TILE) / 2, 0, W * TILE - VW * TILE);
-  const camY = clamp(pos.py + 8 - (VH * TILE) / 2, 0, H * TILE - VH * TILE);
-  const cx = Math.round(camX), cy = Math.round(camY);
-  g.setTransform(S, 0, 0, S, 0, 0);
-  g.imageSmoothingEnabled = false;
-  const img = worldImgs[Math.floor(frameNo / 40) % 2];
-  g.drawImage(img, cx, cy, VW * TILE, VH * TILE, 0, 0, VW * TILE, VH * TILE);
+  updateCamera();
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.fillStyle = "#1a7fd0";
+  g.fillRect(0, 0, CW, CH);
+  if (mapImg.complete && mapImg.naturalWidth) {
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(mapImg, -cam.x * cam.s, -cam.y * cam.s, MAP.w * cam.s, MAP.h * cam.s);
+  }
+  const act = currentAction();
+  labelHits = [];
 
-  // Posten-Felder
-  for (const [key, nd] of Object.entries(world.nodes)) {
-    const [x, y] = key.split(",").map(Number);
-    const X = x * TILE - cx, Y = y * TILE - cy;
-    if (X < -16 || Y < -16 || X > VW * TILE || Y > VH * TILE) continue;
-    const post = nodePost[key];
-    if (!post) continue;
-    drawNode(g, X, Y, me?.solved?.[post.id] ? "solved" : "open", ISLAND_COLORS[nd.island].main);
+  // Inselnamen in den Ecken (wie im Original)
+  g.save();
+  for (const [id, I] of Object.entries(ISLANDS)) {
+    const [sx, sy] = toScreen(...I.corner);
+    const size = Math.max(14, Math.round(30 * cam.s));
+    g.font = `700 ${size}px Fredoka, "Trebuchet MS", sans-serif`;
+    g.textAlign = I.align; g.textBaseline = "middle";
+    g.lineWidth = Math.max(3, size / 6); g.strokeStyle = "rgba(255,255,255,.9)"; g.lineJoin = "round";
+    const name = content.islands[id]?.name || "";
+    const lines = name.length > 14 && name.includes(" ") ? splitTwo(name) : [name];
+    lines.forEach((ln, i) => {
+      const yy = sy + (I.corner[1] > MAP.h / 2 ? (i - lines.length + 1) : i) * size * 1.05;
+      g.strokeText(ln, sx, yy); g.fillStyle = "#111"; g.fillText(ln, sx, yy);
+    });
+  }
+  g.restore();
+
+  // Posten-Beschriftungen
+  for (const p of postsOf()) {
+    const [x, y] = postXY(p);
+    const [sx, sy] = toScreen(x, y);
+    if (sx < -120 || sy < -30 || sx > CW + 120 || sy > CH + 30) continue;
+    const c = ISLAND_COLORS[p.island].main;
+    const solved = me?.solved?.[p.id];
+    const near = act?.post === p;
+    const box = pill(solved ? "✓ " + p.title : p.title, sx, sy, solved
+      ? { bg: c, fg: "#fff", glow: near, size: 12 }
+      : { bg: "#fff", fg: c, border: c, glow: near, size: 12 });
+    labelHits.push({ ...box, target: [x, y], onArrive: () => openPost(p) });
+  }
+  // Garderobe
+  {
+    const [sx, sy] = toScreen(SHOP.x, SHOP.y);
+    const box = pill("👕 " + SHOP.label, sx, sy, { bg: "#6b3fa0", fg: "#fff", glow: act?.shop, size: 12 });
+    labelHits.push({ ...box, target: [SHOP.x, SHOP.y], onArrive: openWardrobe });
   }
 
-  // Figuren (nach y sortiert)
+  // Ziel-Markierung beim Antippen
+  if (pos.target) {
+    const [sx, sy] = toScreen(pos.target.x, pos.target.y);
+    g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 2;
+    g.beginPath(); g.arc(sx, sy, 6 + (frameNo % 30) / 5, 0, Math.PI * 2); g.stroke();
+  }
+
+  // Figuren
+  const R = Math.max(11, 16 * cam.s);
   const sprites = [];
   for (const [id, p] of onlineOthers()) {
-    const o = others[id];
-    if (!o) continue;
-    sprites.push({ px: o.px, py: o.py, avatar: p.avatar, dir: p.dir || 1, step: o.step, name: p.name, me: false, inDuel: isInDuel(id) });
+    const o = others[id]; if (!o) continue;
+    sprites.push({ x: o.x, y: o.y, avatar: p.avatar, step: o.step, name: p.name, me: false, inDuel: isInDuel(id) });
   }
-  sprites.push({ px: pos.px, py: pos.py, avatar: me?.avatar, dir: pos.dir, step: pos.step, name: me?.name, me: true });
-  sprites.sort((a, b) => a.py - b.py || (a.me ? 1 : -1));
+  sprites.push({ x: pos.x, y: pos.y, avatar: me?.avatar, step: pos.step, name: me?.name, me: true });
+  sprites.sort((a, b) => a.y - b.y);
   for (const s of sprites) {
-    const X = Math.round(s.px - cx), Y = Math.round(s.py - cy);
-    if (X < -32 || Y < -32 || X > VW * TILE + 16 || Y > VH * TILE + 16) continue;
-    const bob = Math.floor(s.step / 8) % 2;
-    const sp = avatarCanvas(s.avatar, Math.floor(frameNo / 16) % 2 || bob);
-    // Schatten
-    g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(X + 4, Y + 14, 8, 2);
-    g.save();
-    if (s.dir < 0) { g.translate(X + 16, Y - 3); g.scale(-1, 1); g.drawImage(sp, 0, 0); }
-    else g.drawImage(sp, X, Y - 3);
-    g.restore();
-    if (s.inDuel) { g.fillStyle = NES.red; g.font = "8px 'Press Start 2P'"; g.textAlign = "center"; g.fillText("⚔", X + 8, Y - 14); }
-  }
-  // Texte in voller Auflösung
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.font = "8px 'Press Start 2P', monospace";
-  g.textAlign = "center"; g.textBaseline = "alphabetic";
-  const label = (lines, X, Y, color) => {
-    lines.forEach((ln, i) => {
-      const w = Math.ceil(g.measureText(ln).width) + 6;
-      g.fillStyle = "rgba(0,0,0,.78)"; g.fillRect(Math.round(X - w / 2), Y - 9 + i * 11, w, 11);
-      g.fillStyle = color; g.fillText(ln, X, Y + i * 11);
-    });
-  };
-  // Posten-Titel unter den Feldern
-  for (const [key, lines] of Object.entries(nodeLabel)) {
-    const [x, y] = key.split(",").map(Number);
-    const X = (x * TILE - cx + 8) * S, Y = (y * TILE - cy + 16) * S + 10;
-    if (X < -150 || Y < -30 || X > cv.width + 150 || Y > cv.height + 30) continue;
-    const solved = me?.solved?.[nodePost[key].id];
-    label(solved ? ["✓ " + lines[0], ...lines.slice(1)] : lines, X, Y, solved ? NES.lgreen : NES.white);
-  }
-  // Namen über den Figuren
-  for (const s of sprites) {
-    const X = (Math.round(s.px - cx) + 8) * S, Y = (Math.round(s.py - cy) - 4) * S;
-    label([(s.name || "").slice(0, 12)], X, Y, s.me ? NES.yellow : NES.white);
+    const [sx, sy0] = toScreen(s.x, s.y);
+    if (sx < -40 || sy0 < -40 || sx > CW + 40 || sy0 > CH + 40) continue;
+    const bob = Math.abs(Math.sin(s.step * 12)) * R * 0.25;
+    const sy = sy0 - R * 0.6 - bob;
+    drawToken(g, avatarId(s.avatar), sx, sy, R, { highlight: s.me ? "#ffd23f" : "#ffffff" });
+    if (s.inDuel) pill("⚔", sx + R, sy - R, { bg: "#d8342b", fg: "#fff", size: 10 });
+    pill((s.name || "").slice(0, 14), sx, sy + R * 1.75, s.me ? { bg: "#ffd23f", fg: "#1d2b3a", size: 11 } : { bg: "rgba(29,43,58,.85)", fg: "#fff", size: 11 });
   }
   if (frameNo % 15 === 0) updateHint();
 }
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function splitTwo(s) {
+  const w = s.split(" ");
+  let best = [s], bd = Infinity;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(" "), b = w.slice(i).join(" ");
+    if (Math.abs(a.length - b.length) < bd) { bd = Math.abs(a.length - b.length); best = [a, b]; }
+  }
+  return best;
+}
 
 // ============================================================
-// Kontext-Aktion (Taste A)
+// Kontext-Aktion (Taste A / Leertaste)
 // ============================================================
 function currentAction() {
-  if (!me || pos.moving) return null;
-  const key = `${pos.x},${pos.y}`;
-  const t = world.tiles[pos.y][pos.x];
-  if (t === T.NODE && nodePost[key]) {
-    const p = nodePost[key];
-    return { label: `Posten «${p.title}» öffnen`, run: () => openPost(p) };
+  if (!me) return null;
+  let best = null, bd = NEAR_POST;
+  for (const p of postsOf()) {
+    const [x, y] = postXY(p);
+    const d = Math.hypot(x - pos.x, y - pos.y);
+    if (d < bd) { bd = d; best = p; }
   }
-  if (t === T.SHOP) return { label: "Garderobe betreten", run: openWardrobe };
-  if (t === T.FLAG) {
-    const isl = world.region[pos.y][pos.x];
-    return { label: `Inselfahne: ${content.islands[isl]?.name}`, run: () => showIslandInfo(isl) };
-  }
-  if (world.tiles[pos.y - 1]?.[pos.x] === T.HOUSE) return { label: "Spielregeln lesen", run: showInfo };
-  // Mitspielende in der Nähe?
+  if (best) return { post: best, label: `Posten «${best.title}» öffnen`, run: () => openPost(best) };
+  if (Math.hypot(SHOP.x - pos.x, SHOP.y - pos.y) < NEAR_POST) return { shop: true, label: "Garderobe betreten", run: openWardrobe };
   for (const [id, p] of onlineOthers()) {
-    if (Math.abs((p.x ?? -9) - pos.x) <= 1 && Math.abs((p.y ?? -9) - pos.y) <= 1) {
+    const o = others[id] || p;
+    if (Math.hypot(o.x - pos.x, o.y - pos.y) < NEAR_PLAYER) {
       return { label: `⚔ Quiz-Duell gegen ${p.name} starten`, run: () => challenge(id) };
     }
   }
@@ -467,11 +513,11 @@ function currentAction() {
 let lastHint = "";
 function updateHint() {
   const a = currentAction();
-  const reg = world.region[pos.y]?.[pos.x];
+  const reg = regionAt(pos.x, pos.y);
   let text;
-  if (a) text = `▶ A: ${a.label}`;
-  else if (reg && reg !== "hub") text = `${content.islands[reg]?.name || ""} – such die orangen Posten-Felder ★`;
-  else text = "Hafen – geh über die Brücken zu den vier Inseln.";
+  if (a) text = `▶ A / Leertaste: ${a.label}`;
+  else if (reg && reg !== "hub") text = `${content.islands[reg]?.name || ""}: Lauf zu einer Posten-Beschriftung oder tippe sie an.`;
+  else text = "Stadt: Lauf über die Brücken zu den vier Inseln, oder tippe einen Posten auf der Karte an.";
   if (text !== lastHint) { lastHint = text; $("#hint").textContent = text; }
 }
 
@@ -526,8 +572,8 @@ function showUnlock() {
   pendingUnlock = false;
   SFX.unlock();
   openModal(`
-      <h2>★ GARDEROBE OFFEN! ★</h2>
-      <p>Du hast alle vier Inseln besucht. Jetzt darfst du dir einen neuen Avatar aussuchen – Schluss mit dem Klecks!</p>
+      <h2>👕 Die Garderobe ist offen!</h2>
+      <p>Du hast alle vier Inseln besucht. Jetzt darfst du dir eine neue Spielfigur aussuchen – Schluss mit dem grauen Stein!</p>
       <div class="row"><button class="btn btn-ghost" data-close>Später</button><button class="btn" id="go-wardrobe">Zur Garderobe</button></div>`);
   $("#go-wardrobe").onclick = openWardrobe;
 }
@@ -560,7 +606,7 @@ setInterval(() => joined && renderRanking(), 15_000);
 
 function bumpCoins() {
   const el = $(".coin-display");
-  el.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: 400, easing: "steps(4)" });
+  el.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: 400, easing: "ease-out" });
 }
 
 let toastTimer;
@@ -590,8 +636,8 @@ function closeModal() {
 $("#modal").addEventListener("pointerdown", (e) => { if (e.target.id === "modal") closeModal(); });
 
 function islandTag(isl) {
-  const c = ISLAND_COLORS[isl];
-  return `<span class="tag" style="background:${c.main};${isl === "yellow" || isl === "blue" ? "" : "color:#fcfcfc"}">${esc(content.islands[isl]?.name || c.label)}</span>`;
+  const c = ISLAND_COLORS[isl] || ISLAND_COLORS.hub;
+  return `<span class="tag" style="background:${c.main}">${esc(content.islands[isl]?.name || c.label)}</span>`;
 }
 
 function safeUrl(u) { return /^https?:\/\//i.test(u || "") ? u : "#"; }
@@ -654,14 +700,14 @@ async function solve(p) {
   await db.update(`players/${uid}`, { [`solved/${p.id}`]: true });
   await db.inc(`players/${uid}/coins`, Number(p.coins) || 0);
   SFX.coin();
-  openModal(`${islandTag(p.island)}<h2>★ GESCHAFFT! ★</h2><p class="result-big reward">+${p.coins} COINS</p><div class="row"><button class="btn" data-close>Weiter</button></div>`);
+  openModal(`${islandTag(p.island)}<h2>Geschafft! 🎉</h2><p class="result-big reward">+${p.coins} Coins</p><div class="row"><button class="btn" data-close>Weiter</button></div>`);
 }
 
 function openWardrobe() {
   const unlocked = isUnlocked();
   const ids = [...STARTER_AVATARS, ...UNLOCK_AVATARS];
-  openModal(`<h2>GARDEROBE</h2>
-    <p>${unlocked ? "Such dir einen Avatar aus!" : "Die schönen Avatare gibt es erst, wenn du auf allen vier Inseln mindestens einen Posten gelöst hast."}</p>
+  openModal(`<h2>👕 Garderobe</h2>
+    <p>${unlocked ? "Such dir eine Spielfigur aus!" : "Die neuen Spielfiguren gibt es erst, wenn du auf allen vier Inseln mindestens einen Posten gelöst hast."}</p>
     <div class="avatar-grid">${ids.map((id) => {
       const lock = !AVATARS[id].starter && !unlocked;
       return `<button class="avatar-opt ${id === me.avatar ? "sel" : ""} ${lock ? "locked" : ""}" data-av="${id}" ${lock ? "disabled" : ""}>
@@ -685,12 +731,12 @@ function showIslandInfo(isl) {
 }
 
 function showInfo() {
-  openModal(`<h2>SO GEHT'S</h2>
-    <p>▶ Lauf mit den Pfeiltasten (oder WASD bzw. dem Steuerkreuz) über die Welt.</p>
-    <p>▶ Auf den vier Inseln warten orange <b>Posten-Felder</b>. Stell dich drauf und drück <b>A</b> (Leertaste/Enter), um sie zu lösen. Dafür gibt's Coins.</p>
-    <p>▶ Hast du auf <b>allen vier Inseln</b> einen Posten gelöst, öffnet sich im Hafen die <b>Garderobe</b> (lila Haus) mit neuen Avataren.</p>
-    <p>▶ Triffst du jemanden, stell dich daneben und drück <b>A</b>: ⚔ <b>Quiz-Duell</b>! Wer mehr richtig hat (bei Gleichstand: wer schneller ist), gewinnt ${content.settings.duelCoins} Coins.</p>
-    <p>▶ Im Ranking siehst du deinen Platz.</p>
+  openModal(`<h2>So geht's</h2>
+    <p>🚶 Lauf mit den Pfeiltasten (oder WASD bzw. dem Steuerkreuz) über die Karte. Oder tippe einfach auf eine Stelle bzw. einen Posten – deine Figur läuft hin.</p>
+    <p>📍 Auf den vier Inseln warten die <b>Posten</b>. Stell dich daneben und drück <b>A</b> (Leertaste/Enter) oder tippe die Beschriftung an. Für gelöste Posten gibt's Coins.</p>
+    <p>👕 Hast du auf <b>allen vier Inseln</b> einen Posten gelöst, öffnet sich in der Stadt die <b>Garderobe</b> mit neuen Spielfiguren.</p>
+    <p>⚔ Triffst du jemanden, stell dich daneben und drück <b>A</b>: <b>Quiz-Duell</b>! Wer mehr richtig hat (bei Gleichstand: wer schneller ist), gewinnt ${content.settings.duelCoins} Coins.</p>
+    <p>🗺️ Mit dem Karten-Knopf siehst du die ganze Welt. Im Ranking siehst du deinen Platz.</p>
     <div class="row"><button class="btn" data-close>Alles klar!</button></div>`);
 }
 
@@ -720,7 +766,7 @@ async function challenge(otherId) {
   duelState = { id, phase: "waiting" };
   await db.set(`duels/${id}`, { a: uid, b: otherId, aName: me.name, bName: other.name, aAv: me.avatar, bAv: other.avatar, qs: pool, status: "pending", created: now() });
   SFX.duel();
-  showDuel(`<h2>⚔ HERAUSFORDERUNG</h2>${vsHtml(me.name, me.avatar, other.name, other.avatar)}
+  showDuel(`<h2>⚔ Herausforderung</h2>${vsHtml(me.name, me.avatar, other.name, other.avatar)}
     <p>Warte auf ${esc(other.name)} …</p><div class="row"><button class="btn btn-ghost" id="duel-cancel">Abbrechen</button></div>`);
   $("#duel-cancel").onclick = () => { db.update(`duels/${id}`, { status: "cancelled" }); endDuel(); };
   setTimeout(() => {
@@ -753,7 +799,7 @@ function handleDuels() {
     if (d.b === uid && d.status === "pending" && age < INVITE_MS && !duelState) {
       duelState = { id, phase: "invited" };
       SFX.duel();
-      showDuel(`<h2>⚔ DUELL!</h2>${vsHtml(d.aName, d.aAv, me.name, me.avatar)}
+      showDuel(`<h2>⚔ Duell!</h2>${vsHtml(d.aName, d.aAv, me.name, me.avatar)}
         <p>${esc(d.aName)} fordert dich zu einem Quiz-Duell heraus. ${DUEL_Q} Fragen, wer mehr richtig hat, gewinnt ${content.settings.duelCoins} Coins.</p>
         <div class="row"><button class="btn btn-ghost" id="duel-no">Nein danke</button><button class="btn" id="duel-yes">Annehmen!</button></div>`);
       $("#duel-no").onclick = () => { db.update(`duels/${id}`, { status: "declined" }); endDuel(); };
@@ -783,7 +829,7 @@ function startQuiz(id, d) {
   let n = 3;
   const tick = () => {
     if (duelState?.id !== id) return;
-    if (n > 0) { showDuel(`<h2>⚔ DUELL</h2><p class="result-big">${n}</p>`); n--; setTimeout(tick, 700); }
+    if (n > 0) { showDuel(`<h2>⚔ Duell</h2><p class="result-big">${n}</p>`); n--; setTimeout(tick, 700); }
     else askQuestion(id, d);
   };
   tick();
@@ -795,7 +841,7 @@ function askQuestion(id, d) {
   if (st.q >= DUEL_Q || st.q >= d.qs.length) {
     st.phase = "done";
     st.doneAt = now();
-    showDuel(`<h2>⚔ DUELL</h2><p>Warte auf das Ergebnis …</p>`);
+    showDuel(`<h2>⚔ Duell</h2><p>Warte auf das Ergebnis …</p>`);
     checkResult(id, duels[id] || d);
     setTimeout(() => { if (duelState?.id === id && duelState.phase === "done") checkResult(id, duels[id] || d, true); }, 45_000);
     return;
@@ -804,7 +850,7 @@ function askQuestion(id, d) {
   const Q = content.duelQuestions[qi] || { q: "?", options: ["?"], answer: 0 };
   const opts = Q.options.map((o, i) => ({ o, i })).sort(() => Math.random() - 0.5);
   const t0 = now();
-  showDuel(`<h2>FRAGE ${st.q + 1}/${DUEL_Q}</h2><div class="timer"><div id="tbar" style="width:100%"></div></div>
+  showDuel(`<h2>Frage ${st.q + 1}/${DUEL_Q}</h2><div class="timer"><div id="tbar" style="width:100%"></div></div>
     <p class="q">${esc(Q.q)}</p><div class="options">${opts.map(({ o, i }) => `<button class="btn btn-blue" data-o="${i}">${esc(o)}</button>`).join("")}</div>`);
   let answered = false;
   const answer = (c) => {
@@ -857,10 +903,10 @@ async function checkResult(id, d, force = false) {
   }
   result === "win" ? SFX.win() : result === "lose" ? SFX.lose() : SFX.open();
   const oName = d.a === uid ? d.bName : d.aName;
-  const head = result === "win" ? "★ GEWONNEN! ★" : result === "lose" ? "VERLOREN …" : "UNENTSCHIEDEN";
+  const head = result === "win" ? "🏆 Gewonnen!" : result === "lose" ? "Verloren …" : "Unentschieden";
   showDuel(`<h2>${head}</h2>
     <p>Du: ${mine.correct}/${need} richtig (${(mine.time / 1000).toFixed(1)} s)<br>${esc(oName)}: ${theirs.correct}/${need} richtig (${(theirs.time / 1000).toFixed(1)} s)${theirs.count < need ? " – nicht fertig gespielt" : ""}</p>
-    ${result === "win" ? `<p class="result-big reward">+${coins} COINS</p>` : result === "lose" ? "<p>Nächstes Mal klappt's!</p>" : "<p>Keine Coins diesmal.</p>"}
+    ${result === "win" ? `<p class="result-big reward">+${coins} Coins</p>` : result === "lose" ? "<p>Nächstes Mal klappt's!</p>" : "<p>Keine Coins diesmal.</p>"}
     <div class="row"><button class="btn" id="duel-close">Weiter</button></div>`);
   $("#duel-close").onclick = endDuel;
 }

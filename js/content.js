@@ -7,7 +7,7 @@
 //   "quiz"  – Multiple Choice, answer = Index der richtigen Option (0 = erste)
 //   "done"  – Einfach "Erledigt" klicken (Vertrauensbasis)
 
-export const CONTENT_VERSION = 2;
+export const CONTENT_VERSION = 3;
 
 const L = (label, url) => ({ label, url });
 
@@ -30,7 +30,7 @@ export const DEFAULT_CONTENT = {
     { id: "gta-vi", island: "red", title: "GTA VI", coins: 7, type: "done",
       text: "Starte GTA VI auf der PlayStation. Erkunde die Spielwelt und probiere verschiedene Handlungsmöglichkeiten aus. Was fasziniert dich an GTA VI? Was könnte Jugendliche besonders an diesem Spiel begeistern? Ein zehnjähriges Kind erzählt dir begeistert, dass es GTA VI spielt. Wie reagierst du als Lehrperson?",
       links: [] },
-    { id: "pegi-usk", island: "red", title: "PEGI & USK", coins: 8, type: "done",
+    { id: "pegi-usk", island: "red", title: "PEGI & USK", coins: 8, type: "quiz", question: "Welche Altersstufen verwendet PEGI?", options: ["3, 7, 12, 16 und 18 Jahre", "0, 6, 12, 16 und 18 Jahre", "6, 10, 14 und 18 Jahre"], answer: 0,
       text: "Hör dir den Espresso-Bericht auf SRF (0:45–5:50).\n\nVergleiche andere Spiele mit verschiedenen Altersempfehlungen (z. B. FC24 auf PEGI oder USK).\n\nInformiere dich auf den beiden Webseiten, welche Kriterien sie zur Beurteilung von Games benutzen. (PEGI / USK)",
       links: [
         L("Espresso-Bericht auf SRF", "https://www.srf.ch/audio/espresso/computerspiel-mit-widerspruechlichen-altersfreigaben?id=9853ac66-b0ca-4a31-a22d-3e4154519f3d"),
@@ -42,7 +42,7 @@ export const DEFAULT_CONTENT = {
     { id: "game-sammlung", island: "red", title: "Game Sammlung", coins: 7, type: "done",
       text: "An der Legowand im oberen Stock hat es Kacheln zu den beliebtesten Games.\n\nInformiere dich via QR-Code über mindestens zwei dieser Spiele. Vielleicht Spiele, die in deiner Klasse Thema sind?",
       links: [] },
-    { id: "bartle-test", island: "red", title: "Bartle Test", coins: 9, type: "done",
+    { id: "bartle-test", island: "red", title: "Bartle Test", coins: 9, type: "quiz", question: "Welcher Spielertyp nach Bartle ist vor allem durch Wettbewerb und das Messen mit anderen motiviert?", options: ["Killer", "Explorer", "Socializer", "Achiever"], answer: 0,
       text: "Lies den Text «Die vier Spielertypen nach Bartle».\n\nMach nun den Bartle Test und finde heraus, welcher Typ du bist.\n\nKannst du deinen Unterricht anpassen, um möglichst alle Spieler:innen-Typen abzuholen?",
       links: [
         L("Die vier Spielertypen nach Bartle", "https://pfeffermind.de/spielertypen-bartle/"),
@@ -56,7 +56,7 @@ export const DEFAULT_CONTENT = {
     { id: "class-dojo", island: "green", title: "Class Dojo", coins: 7, type: "done",
       text: "Classroom Dojo ist eine Webseite, um Fähigkeiten spielerisch zu fördern. In einer magischen Welt bauen Kinder gemeinsam Kompetenzen in den MINT-Fächern sowie in Teamarbeit und Kreativität auf. Die Plattform ist bei Lehrpersonen und Schüler:innen gleichermassen beliebt – probier es mal aus!",
       links: [] },
-    { id: "beispiele", island: "green", title: "Beispiele", coins: 6, type: "done",
+    { id: "beispiele", island: "green", title: "Beispiele", coins: 6, type: "quiz", question: "Welche der vier Beispiel-Apps ist für den Zyklus 3 gedacht?", options: ["Finance Mission World", "catnclever", "Appolino", "Fallstrick"], answer: 0,
       text: "Gamification – drei Beispiele\n\nErkunde folgende Beispiele von Apps mit Gamification-Elementen:\ncatnclever (Zyklus 1), Finance Mission World (Zyklus 3), Appolino (1.–3. Klasse), Fallstrick (Zyklus 2)",
       links: [
         L("catnclever (Zyklus 1)", "https://www.catnclever.com/de/catnclever-app-features"),
@@ -67,7 +67,7 @@ export const DEFAULT_CONTENT = {
     { id: "gamification", island: "green", title: "Gamification", coins: 6, type: "done",
       text: "Lass dir Gamification mit diesem Film erklären.\n\nEs liegt weiterführende Literatur auf – vertiefe dich bei Interesse darin.\n\nWelche Elemente eignen sich wo in deinem Unterricht?\n\nWelche Chancen und Risiken bietet Gamification?",
       links: [L("Film: Gamification erklärt", "https://www.youtube-nocookie.com/embed/L21PksX83sc")] },
-    { id: "zembi", island: "green", title: "ZEMBI", coins: 8, type: "done",
+    { id: "zembi", island: "green", title: "ZEMBI", coins: 8, type: "quiz", question: "Für welche Stufen bietet das ZEMBI Lerneinheiten zu «Gaming – Level Up für die Bildung» an?", options: ["3./4. Klasse, 5./6. Klasse und Zyklus 3", "Nur für den Kindergarten", "Nur für die Sekundarstufe II"], answer: 0,
       text: "Das Zembi hat Lerneinheiten zum Thema «Gaming – Level Up für die Bildung» erstellt.\n\nInformiere dich auf zembiblog.ch zu den Einheiten.\n\nWürde sich die Unterrichtseinheit in deiner Klasse umsetzen lassen?",
       links: [L("zembiblog.ch", "https://zembiblog.ch/gaming/")] },
     { id: "games-unterricht", island: "green", title: "Games im Unterricht", coins: 7, type: "done",
@@ -81,7 +81,7 @@ export const DEFAULT_CONTENT = {
       ] },
 
     // ---------- Plattformen und Infos (gelb) ----------
-    { id: "pro-juventute", island: "yellow", title: "Pro Juventute", coins: 7, type: "done",
+    { id: "pro-juventute", island: "yellow", title: "Pro Juventute", coins: 7, type: "quiz", question: "Was empfiehlt Pro Juventute, damit das Aufhören mit Gamen besser klappt?", options: ["Das Ende vorher ankündigen, z. B. nach dem aktuellen Level", "Das Gerät ohne Vorwarnung ausschalten", "Keine Zeitlimits setzen, damit es keinen Streit gibt"], answer: 0,
       text: "Pro Juventute bietet hilfreiche Tipps zum Thema «Gamen» für Eltern. Diese sind auch sehr informativ für Lehrpersonen. Informiere dich auf der Webseite zu den 12 Tipps zum Thema «Gamen».",
       links: [L("Webseite Pro Juventute", "https://www.projuventute.ch/de/eltern/medien-internet/gamen")] },
     { id: "elternmagazin", island: "yellow", title: "Elternmagazin", coins: 10, type: "done",
@@ -90,13 +90,13 @@ export const DEFAULT_CONTENT = {
     { id: "akzent", island: "yellow", title: "Akzent", coins: 9, type: "done",
       text: "Die Informationsbroschüre «Digitale Medien» für Eltern und Erziehende von Akzent Luzern liegt für dich bereit.\n\nInformiere dich darin bezüglich Gamen und Mediennutzung im Allgemeinen.",
       links: [] },
-    { id: "medien-kindersicher", island: "yellow", title: "Medien Kindersicher", coins: 8, type: "done",
+    { id: "medien-kindersicher", island: "yellow", title: "Medien Kindersicher", coins: 8, type: "quiz", question: "Was bietet die Webseite medien-kindersicher.de?", options: ["Schritt-für-Schritt-Anleitungen, um Geräte, Konsolen und Apps kindersicher einzurichten", "Einen Online-Shop für kindersichere Spielkonsolen", "Eine Punkte-Bewertung neuer Games durch Kinder"], answer: 0,
       text: "Informiere dich über die Webseite medien-kindersicher.de.\n\nLass dir erklären, wie du eine Spielkonsole deiner Wahl kindersicher einrichtest.",
       links: [
         L("medien-kindersicher.de", "https://www.medien-kindersicher.de/ueber-das-projekt"),
         L("Spielkonsole deiner Wahl", "https://www.medien-kindersicher.de/startseite"),
       ] },
-    { id: "jugend-und-medien", island: "yellow", title: "Jugend und Medien", coins: 10, type: "done",
+    { id: "jugend-und-medien", island: "yellow", title: "Jugend und Medien", coins: 10, type: "quiz", question: "Was gilt laut Jugend und Medien für die PEGI-Alterskennzeichnung?", options: ["Sie ist keine pädagogische Empfehlung und sagt nichts über die spielerischen Anforderungen aus", "Sie ist eine verbindliche pädagogische Empfehlung", "Sie legt fest, wie lange Kinder täglich spielen dürfen"], answer: 0,
       text: "Studiere die Broschüre «Medienkompetenz» von Jugend und Medien bezüglich Tipps zum Thema «Gamen».\n\nInformiere dich auch auf der Webseite von Jugend und Medien zum Thema «Games».",
       links: [L("Webseite von Jugend und Medien", "https://jugendundmedien.ch/themen/games")] },
     { id: "zischtig", island: "yellow", title: "Zischtig.ch", coins: 4, type: "done",
@@ -156,7 +156,7 @@ export const DEFAULT_CONTENT = {
   ],
 };
 
-export const ISLAND_IDS = ["red", "blue", "green", "yellow"];
+export const ISLAND_IDS = ["green", "red", "yellow", "blue"];
 
 export function mergeContent(saved) {
   // Ältere gespeicherte Inhalte (vor den Original-Posten) werden ersetzt

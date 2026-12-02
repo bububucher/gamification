@@ -2,7 +2,7 @@
 //  - Firebase Realtime Database (echtes Multiplayer)
 //  - Lokaler Demo-Modus (localStorage + Sync zwischen Tabs)
 // Beide bieten dieselben Funktionen: get, set, update, remove, inc, on
-import { FIREBASE_CONFIG, GAME_ID } from "./config.js?v=1796196950";
+import { FIREBASE_CONFIG, GAME_ID } from "./config.js?v=1796198826";
 
 const split = (p) => p.split("/").filter(Boolean);
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));

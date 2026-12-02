@@ -1,6 +1,7 @@
-import { openDB, sha256 } from "./db.js?v=1796196950";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796196950";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796196950";
+import { openDB, sha256 } from "./db.js?v=1796198826";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796198826";
+import { MAP, postXY } from "./map.js?v=1796198826";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796198826";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -122,12 +123,10 @@ function markDirty() { dirty = true; }
 
 async function saveContent() {
   readSettings();
-  const over = ISLAND_IDS.filter((i) => draft.posts.filter((p) => p.island === i).length > 12);
-  if (over.length) toast("Achtung: Auf einer Insel sind mehr als 12 Posten – nur die ersten 12 erscheinen.", 4000);
   await db.set("content", draft);
   dirty = false;
   $("#game-title").textContent = draft.settings.title;
-  if (!over.length) toast("Gespeichert ✓");
+  toast("Gespeichert ✓");
 }
 
 // ---------------- Spieler:innen ----------------
@@ -182,7 +181,7 @@ function renderPosts() {
   const html = ISLAND_IDS.map((isl) => {
     const c = ISLAND_COLORS[isl];
     const posts = draft.posts.map((p, i) => ({ p, i })).filter(({ p }) => p.island === isl);
-    return `<div class="island-group"><h2 style="background:${c.main};${isl === "red" || isl === "green" ? "color:#fff" : ""}">${esc(draft.islands[isl]?.name || c.label)} (${posts.length}/12)</h2>
+    return `<div class="island-group"><h2 style="background:${c.main}">${esc(draft.islands[isl]?.name || c.label)} (${posts.length})</h2>
       <div class="card-grid">${posts.map(({ p, i }, n) => postCard(p, i, n)).join("") || "<p class='warn'>Noch keine Posten auf dieser Insel.</p>"}</div></div>`;
   }).join("");
   $("#post-list").innerHTML = html;
@@ -211,6 +210,7 @@ function renderPosts() {
     [draft.posts[i], draft.posts[j]] = [draft.posts[j], draft.posts[i]];
     markDirty(); renderPosts();
   }));
+  list.querySelectorAll("[data-pos]").forEach((b) => (b.onclick = () => pickPosition(Number(b.dataset.pos))));
   list.querySelectorAll("[data-delpost]").forEach((b) => (b.onclick = () => {
     if (!confirm("Diesen Posten löschen?")) return;
     draft.posts.splice(Number(b.dataset.delpost), 1);
@@ -229,6 +229,7 @@ function postCard(p, i, n) {
     </div>
     <label>Titel <input ${f("title", p.title)}></label>
     <label>Beschreibung / Aufgabe <textarea data-i="${i}" data-f="text">${esc(p.text)}</textarea></label>
+    <div class="pos-row">📍 ${p.pos || postXY(p) ? "Position gesetzt" : "Keine Position"} <button type="button" class="btn btn-small btn-ghost" data-pos="${i}">Position auf der Karte wählen</button></div>
     <label>Links (eine pro Zeile: Text | URL) <textarea data-i="${i}" data-f="links">${esc((p.links || []).map((l) => `${l.label} | ${l.url}`).join("\n"))}</textarea></label>
     <label>Lösungsart <select data-i="${i}" data-f="type">
       <option value="code" ${p.type === "code" ? "selected" : ""}>Lösungswort</option>
@@ -239,6 +240,33 @@ function postCard(p, i, n) {
       <label>Antworten (eine pro Zeile) <textarea data-i="${i}" data-f="options">${esc((p.options || []).join("\n"))}</textarea></label>
       <label>Richtige Antwort (Nr.) <input type="number" min="1" ${f("answer", (Number(p.answer) || 0) + 1)}></label>` : ""}
   </div>`;
+}
+
+// Position eines Postens durch Klick auf die Karte festlegen
+function pickPosition(i) {
+  const p = draft.posts[i];
+  const wrap = document.createElement("div");
+  wrap.id = "pos-picker";
+  const others = draft.posts.filter((x, j) => j !== i && ISLAND_IDS.includes(x.island)).map((x) => {
+    const [px, py] = postXY(x);
+    return `<span class="other" style="left:${(px / MAP.w) * 100}%;top:${(py / MAP.h) * 100}%">${esc(x.title)}</span>`;
+  }).join("");
+  const [cx, cy] = postXY(p);
+  wrap.innerHTML = `<div class="box">
+    <div class="admin-bar"><b style="color:var(--ink)">Klicke auf die Stelle für «${esc(p.title)}»</b><button class="btn btn-small btn-ghost" id="pos-cancel">Abbrechen</button></div>
+    <div class="mapwrap"><img src="${MAP.src}" alt="Karte">${others}
+      <span class="marker" id="pos-marker" style="left:${(cx / MAP.w) * 100}%;top:${(cy / MAP.h) * 100}%">${esc(p.title)}</span></div></div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector("#pos-cancel").onclick = () => wrap.remove();
+  wrap.querySelector(".mapwrap").onclick = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    p.pos = [Math.round(fx * 10000) / 10000, Math.round(fy * 10000) / 10000];
+    markDirty();
+    wrap.remove();
+    renderPosts();
+    toast("Position gesetzt – Speichern nicht vergessen.");
+  };
 }
 
 // ---------------- Duell-Fragen ----------------

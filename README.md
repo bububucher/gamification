@@ -1,17 +1,17 @@
 # SPIELPLAN – Gamification-Welt
 
-Ein Browser-Spiel im Retro-Stil der NES-Zeit: Spieler:innen laufen über eine Inselwelt, lösen Posten, sammeln Coins, steigen im Ranking und fordern sich gegenseitig zu Quiz-Duellen heraus.
+Ein Browser-Spiel auf der Original-Karte des Spielplans: Spieler:innen laufen mit runden Spielfiguren über die vier Inseln, lösen Posten, sammeln Coins, steigen im Ranking und fordern sich gegenseitig zu Quiz-Duellen heraus.
 
 - **Spiel:** `index.html`
 - **Admin-Bereich:** `admin.html` (Spieler:innen entfernen, Coins anpassen, Posten und Duell-Fragen bearbeiten, Export/Import)
 
 ## Spielablauf
 
-1. Name wählen und einen (absichtlich langweiligen) Klecks-Avatar aussuchen.
-2. Mit Pfeiltasten/WASD oder dem Steuerkreuz über die Welt laufen.
-3. Auf den vier Inseln (rot, blau, grün, gelb) liegen orange **Posten-Felder**. Draufstellen und **A** (Leertaste/Enter) drücken.
-4. Posten lösen bringt Coins. Lösungsarten: Lösungswort (z. B. vom analogen Posten), Multiple Choice oder «Erledigt».
-5. Wer auf **allen vier Inseln** mindestens einen Posten gelöst hat, darf in der **Garderobe** (lila Haus im Hafen) einen neuen Avatar wählen.
+1. Name wählen und eine (absichtlich schlichte) graue Spielfigur aussuchen.
+2. Mit Pfeiltasten/WASD, dem Steuerkreuz oder durch Antippen der Karte laufen (die Figur findet den Weg über die Brücken).
+3. Auf den vier Inseln sind die **Posten** beschriftet wie auf dem Original. Daneben stellen und **A** (Leertaste/Enter) drücken oder die Beschriftung antippen.
+4. Posten lösen bringt Coins. Lösungsarten: Multiple Choice, Lösungswort (z. B. vom analogen Posten) oder «Erledigt».
+5. Wer auf **allen vier Inseln** mindestens einen Posten gelöst hat, darf in der **Garderobe** (in der Stadt) eine neue Spielfigur wählen.
 6. Steht man neben jemandem: **A** → ⚔ **Quiz-Duell** (3 Fragen, 12 Sekunden pro Frage). Wer mehr richtig hat (bei Gleichstand: wer schneller war), gewinnt Coins.
 
 ## Online stellen (GitHub Pages)
@@ -51,7 +51,7 @@ Alternativ kann man in `js/config.js` einen neuen `GAME_ID` setzen. Dann startet
 Beim ersten Aufruf von `admin.html` legst du ein Passwort fest. Danach kannst du:
 
 - Spieler:innen entfernen, Coins vergeben oder abziehen
-- Posten anlegen und bearbeiten (Insel, Titel, Text, Lösungsart, Coins); maximal 8 pro Insel
+- Posten anlegen und bearbeiten (Insel, Titel, Text, Links, Lösungsart, Coins) und ihre Position per Klick auf die Karte setzen
 - Duell-Fragen bearbeiten
 - Titel, Inselnamen, Duell-Coins und die Duell-Pause einstellen
 - Inhalte als JSON exportieren und importieren
@@ -63,9 +63,10 @@ Beim ersten Aufruf von `admin.html` legst du ein Passwort fest. Danach kannst du
 | `js/config.js` | Firebase-Konfiguration und Spiel-ID |
 | `js/content.js` | Beispiel-Posten und -Fragen (Standardwerte) |
 | `js/game.js` | Spiellogik, Duelle, Ranking |
-| `js/world.js` | Weltkarte und Kachel-Grafik |
-| `js/sprites.js` | Avatare, Farben, Soundeffekte |
+| `assets/karte.jpg` | Original-Karte des Spielplans |
+| `js/map.js`, `js/mask.js` | Begehbare Bereiche, Posten-Positionen, Wegfindung |
+| `js/sprites.js` | Spielfiguren, Farben, Töne |
 | `js/db.js` | Datenbank-Schicht (Firebase oder lokal) |
 | `js/admin.js` | Admin-Bereich |
 
-Alle Grafiken sind eigene Pixel-Grafiken im NES-Stil.
+Die Karte stammt vom Original-Spielplan (team-digitalitaet.my.canva.site/spielplan).
