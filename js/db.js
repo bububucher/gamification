@@ -2,7 +2,7 @@
 //  - Firebase Realtime Database (echtes Multiplayer)
 //  - Lokaler Demo-Modus (localStorage + Sync zwischen Tabs)
 // Beide bieten dieselben Funktionen: get, set, update, remove, inc, on
-import { FIREBASE_CONFIG, SUPABASE_CONFIG, GAME_ID } from "./config.js?v=1796221693";
+import { FIREBASE_CONFIG, SUPABASE_CONFIG, GAME_ID } from "./config.js?v=1796223072";
 
 const split = (p) => p.split("/").filter(Boolean);
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -150,8 +150,10 @@ async function supabaseDB(cfg) {
     .on("postgres_changes", { event: "*", schema: "public", table: "items" }, (pl) => {
       const r = pl.new && pl.new.coll ? pl.new : pl.old;
       if (!r || !String(r.coll).startsWith(gamePrefix)) return;
-      if (pl.eventType === "DELETE") cache.delete(r.coll + "|" + r.id);
-      else cache.set(r.coll + "|" + r.id, pl.new.data);
+      const key = r.coll + "|" + r.id;
+      if (pl.eventType === "DELETE") cache.delete(key);
+      else cache.set(key, pl.new.data);
+      reapplyPending(key);
       fire();
     })
     .subscribe((status) => { if (status === "SUBSCRIBED") loadAll().catch(() => {}); });
@@ -160,8 +162,30 @@ async function supabaseDB(cfg) {
   setInterval(() => loadAll().catch(() => {}), 60_000);
 
   const check = ({ error }) => { if (error) console.error("Supabase:", error.message); };
-  const patch = (coll, id, sub, value, inc = null) =>
-    sb.rpc("item_patch", { p_coll: coll, p_id: id, p_path: sub, p_value: value === undefined ? null : value, p_inc: inc }).then(check);
+  // Noch nicht vom Server bestätigte Änderungen: werden nach Live-Updates erneut angewendet,
+  // damit ein älterer Serverstand die eigene, gerade gemachte Änderung nicht überschreibt.
+  const pending = new Set();
+  function reapplyPending(key) {
+    for (const pw of pending) if (pw.key === key && pw.inc === null) setLocal(pw.coll, pw.id, pw.sub, pw.value);
+  }
+  async function refreshRow(coll, id) {
+    const { data, error } = await sb.from("items").select("data").eq("coll", coll).eq("id", id).maybeSingle();
+    if (error) return;
+    const key = coll + "|" + id;
+    if (data) cache.set(key, data.data); else cache.delete(key);
+    reapplyPending(key);
+    fire();
+  }
+  const patch = async (coll, id, sub, value, inc = null) => {
+    const pw = { key: coll + "|" + id, coll, id, sub, value: value === undefined ? null : value, inc };
+    pending.add(pw);
+    try {
+      check(await sb.rpc("item_patch", { p_coll: coll, p_id: id, p_path: sub, p_value: pw.value, p_inc: inc }));
+    } finally {
+      pending.delete(pw);
+      if (![...pending].some((x) => x.key === pw.key)) refreshRow(coll, id);
+    }
+  };
 
   async function setPath(path, val) {
     const { coll, id, sub } = parse(path);

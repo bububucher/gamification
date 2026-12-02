@@ -1,8 +1,8 @@
-import { openDB } from "./db.js?v=1796221693";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796221693";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796221693";
-import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796221693";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796221693";
+import { openDB } from "./db.js?v=1796223072";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796223072";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796223072";
+import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796223072";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796223072";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -1024,6 +1024,7 @@ async function playGame(id, d) {
   const score = await runMiniGame(d.game, $("#mg-host"), d.seed || 1, { onScore: send, duration: d.duration });
   clearInterval(iv);
   if (duelState?.id !== id) return;
+  st.myScore = score; // eigene Punktzahl lokal merken (nicht von Live-Daten abhängig)
   await db.update(`duels/${id}`, { [`scores/${uid}`]: score, [`live/${uid}`]: score });
   st.phase = "done";
   setTimeout(() => {
@@ -1059,6 +1060,7 @@ function askQuestion(id, d) {
     const t = Math.min(now() - t0, DUEL_SECONDS * 1000);
     const ok = c === Number(Q.answer);
     ok ? SFX.coin() : SFX.wrong();
+    st.answers[st.q] = { c, t };
     db.update(`duels/${id}/answers/${uid}`, { [st.q]: { c, t } });
     st.q++;
     setTimeout(() => askQuestion(id, d), 350);
@@ -1079,7 +1081,8 @@ function factsHtml(d) {
 }
 
 function scoreOf(d, who) {
-  const ans = d.answers?.[who] || {};
+  // eigene Antworten aus dem lokalen Speicher (zuverlässiger als die Live-Daten)
+  const ans = who === uid && duelState?.answers && Object.keys(duelState.answers).length ? duelState.answers : d.answers?.[who] || {};
   let correct = 0, time = 0, count = 0;
   for (let i = 0; i < DUEL_Q; i++) {
     const a = ans[i];
@@ -1096,7 +1099,7 @@ async function checkResult(id, d, force = false) {
   const isGame = d.kind === "game";
   const mine = scoreOf(d, uid), theirs = scoreOf(d, other);
   const need = Math.min(DUEL_Q, d.qs.length);
-  const myPts = Number(d.scores?.[uid] ?? 0), theirPts = d.scores?.[other];
+  const myPts = Number(duelState.myScore ?? d.scores?.[uid] ?? 0), theirPts = d.scores?.[other];
   if (!force && (isGame ? theirPts === undefined : theirs.count < need)) return;
   duelState.phase = "result";
   let result = "draw";
