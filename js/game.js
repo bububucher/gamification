@@ -1,7 +1,7 @@
-import { openDB } from "./db.js?v=1796198826";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796198826";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796198826";
-import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796198826";
+import { openDB } from "./db.js?v=1796203943";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796203943";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796203943";
+import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796203943";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));

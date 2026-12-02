@@ -7,7 +7,7 @@
 //   "quiz"  – Multiple Choice, answer = Index der richtigen Option (0 = erste)
 //   "done"  – Einfach "Erledigt" klicken (Vertrauensbasis)
 
-export const CONTENT_VERSION = 3;
+export const CONTENT_VERSION = 4;
 
 const L = (label, url) => ({ label, url });
 
@@ -110,22 +110,22 @@ export const DEFAULT_CONTENT = {
     { id: "100-karten", island: "blue", title: "Literatur", coins: 8, type: "done",
       text: "Das Buch «100 Karten über Gaming» (im oberen Stock) enthält Fun-Facts über Games und übers Gamen.\n\nSuche Karten, welche dich interessieren, verblüffen …",
       links: [] },
-    { id: "jim-kim", island: "blue", title: "Jim/Kim Studie", coins: 8, type: "done",
+    { id: "jim-kim", island: "blue", title: "Jim/Kim Studie", coins: 8, type: "quiz", question: "Welches Spiel steht sowohl in der KIM-Studie (Kinder) als auch in der JIM-Studie (Jugendliche) an der Spitze der Lieblingsspiele?", options: ["Minecraft", "Fortnite", "Mario Kart"], answer: 0,
       text: "Die KIM- und JIM-Studie erscheint jährlich. Informiere dich bezüglich Gameverhalten:\n\nKIM-Studie mit Kindern von 6–13 Jahren (S. 39–43)\n\nJIM-Studie mit Jugendlichen von 12–19 Jahren (S. 49–54)",
       links: [
         L("KIM-Studie", "https://mpfs.de/app/uploads/2025/06/Charts_KIM-Studie-2024.pdf"),
         L("JIM-Studie", "https://mpfs.de/app/uploads/2026/11/JIM-2026_PDF_barrierearm.pdf"),
       ] },
-    { id: "james", island: "blue", title: "James Studie", coins: 9, type: "done",
+    { id: "james", island: "blue", title: "James Studie", coins: 9, type: "quiz", question: "Welches Game ist laut JAMES-Studie 2026 bei Jugendlichen in der Schweiz am beliebtesten?", options: ["Brawl Stars", "Grand Theft Auto V", "FIFA / EA Sports FC"], answer: 0,
       text: "Studiere die Ergebnisse der JAMES-Studie 2026 (Seite 58–62).\n\nHöre alternativ dazu den Podcast, welcher die Zahlen zusammenfasst.\n\nDecken sich die Resultate in etwa mit deinen Beobachtungen aus dem Alltag?",
       links: [
         L("JAMES-Studie 2026", "https://www.zhaw.ch/storage/psychologie/forschung/JAMES/JAMES-Studie_2026_DE.pdf"),
         L("Podcast", "https://app.fobizz.com/file_sharing/public_files/44567d37-55b1-4edb-b788-714207ed0840?token=5f4951f75cadef778cff885b6c0be997"),
       ] },
-    { id: "eu-kids-online", island: "blue", title: "EU Kids Online", coins: 3, type: "done",
+    { id: "eu-kids-online", island: "blue", title: "EU Kids Online", coins: 3, type: "quiz", question: "Welche Altersgruppe wurde für die Studie EU Kids Online Schweiz 2025 befragt?", options: ["9- bis 16-Jährige", "6- bis 13-Jährige", "18- bis 25-Jährige"], answer: 0,
       text: "Die Studie EU Kids Schweiz (2025) bietet einige Daten zum Game-Verhalten von Kindern und Jugendlichen. Informiere dich zum Thema Gamen auf den Seiten: 9–10, 13–14, 21–23, 46–47, 53–54, 62–63, 66–67",
       links: [L("EU Kids Schweiz", "https://zenodo.org/records/17654070")] },
-    { id: "mike", island: "blue", title: "MIKE Studie", coins: 4, type: "done",
+    { id: "mike", island: "blue", title: "MIKE Studie", coins: 4, type: "quiz", question: "Wie viele Primarschulkinder gamen laut MIKE-Studie 2021 mindestens einmal pro Woche?", options: ["Etwa zwei Drittel", "Etwa ein Zehntel", "Praktisch alle (über 95 %)"], answer: 0,
       text: "Lies die Ergebnisse zur MIKE-Studie 2021 zum Gamen (Seiten 47–49).\n\nStudiere die Medienmitteilung zur MIKE-Studie.\n\nDenkst du, hat sich der Konsum seit 2021 zu heute verändert? Inwiefern?",
       links: [
         L("MIKE-Studie 2021", "https://www.zhaw.ch/storage/psychologie/upload/forschung/medienpsychologie/mike/Bericht_MIKE-Studie_2021.pdf"),
@@ -156,11 +156,17 @@ export const DEFAULT_CONTENT = {
   ],
 };
 
+const UPGRADE_4 = {"james": {"type": "quiz", "question": "Welches Game ist laut JAMES-Studie 2026 bei Jugendlichen in der Schweiz am beliebtesten?", "options": ["Brawl Stars", "Grand Theft Auto V", "FIFA / EA Sports FC"], "answer": 0}, "mike": {"type": "quiz", "question": "Wie viele Primarschulkinder gamen laut MIKE-Studie 2021 mindestens einmal pro Woche?", "options": ["Etwa zwei Drittel", "Etwa ein Zehntel", "Praktisch alle (über 95 %)"], "answer": 0}, "jim-kim": {"type": "quiz", "question": "Welches Spiel steht sowohl in der KIM-Studie (Kinder) als auch in der JIM-Studie (Jugendliche) an der Spitze der Lieblingsspiele?", "options": ["Minecraft", "Fortnite", "Mario Kart"], "answer": 0}, "eu-kids-online": {"type": "quiz", "question": "Welche Altersgruppe wurde für die Studie EU Kids Online Schweiz 2025 befragt?", "options": ["9- bis 16-Jährige", "6- bis 13-Jährige", "18- bis 25-Jährige"], "answer": 0}};
+
 export const ISLAND_IDS = ["green", "red", "yellow", "blue"];
 
 export function mergeContent(saved) {
   // Ältere gespeicherte Inhalte (vor den Original-Posten) werden ersetzt
-  if (!saved || (saved.version || 1) < CONTENT_VERSION) return JSON.parse(JSON.stringify(DEFAULT_CONTENT));
+  if (!saved || (saved.version || 1) < 3) return JSON.parse(JSON.stringify(DEFAULT_CONTENT));
+  // Version 3 -> 4: Studien-Posten erhalten Multiple-Choice-Fragen (nur wenn noch «erledigt»)
+  if (saved.version === 3 && Array.isArray(saved.posts)) {
+    saved = { ...saved, posts: saved.posts.map((p) => (UPGRADE_4[p.id] && p.type === "done" ? { ...p, ...UPGRADE_4[p.id] } : p)) };
+  }
   const d = DEFAULT_CONTENT;
   return {
     settings: { ...d.settings, ...(saved.settings || {}) },
