@@ -66,7 +66,7 @@ export const DEFAULT_CONTENT = {
     { id: "class-dojo", island: "green", title: "Class Dojo", coins: 7, type: "done",
       text: "Classroom Dojo ist eine Webseite, um Fähigkeiten spielerisch zu fördern. In einer magischen Welt bauen Kinder gemeinsam Kompetenzen in den MINT-Fächern sowie in Teamarbeit und Kreativität auf. Die Plattform ist bei Lehrpersonen und Schüler:innen gleichermassen beliebt – probier es mal aus!",
       links: [] },
-    { id: "beispiele", island: "green", title: "Beispiele", coins: 6, type: "quiz", question: "Welche der vier Beispiel-Apps ist für den Zyklus 3 gedacht?", options: ["Finance Mission World", "catnclever", "Appolino", "Fallstrick"], answer: 0,
+    { id: "beispiele", island: "green", title: "Beispiele", coins: 6, board: true, boardItem: "Beispiel", type: "quiz", question: "Welche der vier Beispiel-Apps ist für den Zyklus 3 gedacht?", options: ["Finance Mission World", "catnclever", "Appolino", "Fallstrick"], answer: 0,
       text: "Gamification – drei Beispiele\n\nErkunde folgende Beispiele von Apps mit Gamification-Elementen:\ncatnclever (Zyklus 1), Finance Mission World (Zyklus 3), Appolino (1.–3. Klasse), Fallstrick (Zyklus 2)",
       links: [
         L("catnclever (Zyklus 1)", "https://www.catnclever.com/de/catnclever-app-features"),
