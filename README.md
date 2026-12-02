@@ -34,7 +34,7 @@ Damit alle Teilnehmenden gemeinsam spielen, braucht es eine Datenbank. Empfohlen
    ```
 5. Speichern und committen. Danach läuft das Spiel im Multiplayer-Modus, und das gelbe Demo-Banner verschwindet.
 
-> **Hinweis:** Gratis-Projekte werden von Supabase nach rund einer Woche ohne Nutzung pausiert. Vor dem Kurs im Dashboard ggf. auf «Restore project» klicken.
+> **Hinweis:** Gratis-Projekte werden von Supabase nach rund einer Woche ohne Nutzung pausiert. Die GitHub Action [`supabase-keepalive.yml`](.github/workflows/supabase-keepalive.yml) fragt die Datenbank deshalb alle 3 Tage kurz ab. Schlägt sie fehl, schickt GitHub eine E-Mail. Dann im Supabase-Dashboard auf «Restore project» klicken.
 >
 > **Sicherheit:** Der *anon key* ist öffentlich (er steht im Code der Webseite). Alle mit dem Link können Spieldaten lesen und schreiben. Das Admin-Passwort schützt die Admin-Oberfläche, aber nicht die Datenbank selbst. Für einen Kurs reicht das in der Regel. Verwende im Spiel Vornamen oder Spitznamen, keine sensiblen Personendaten.
 
