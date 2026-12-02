@@ -7,7 +7,7 @@
 //   "quiz"  – Multiple Choice, answer = Index der richtigen Option (0 = erste)
 //   "done"  – Einfach "Erledigt" klicken (Vertrauensbasis)
 
-export const CONTENT_VERSION = 5;
+export const CONTENT_VERSION = 6;
 
 const L = (label, url) => ({ label, url });
 
@@ -72,15 +72,15 @@ export const DEFAULT_CONTENT = {
         L("Appolino (1.–3. Klasse)", "https://appolino.ch/#app"),
         L("Fallstrick (Zyklus 2)", "https://zay.ch/mobile/fallstrick-kasustrainer/"),
       ] },
-    { id: "gamification", island: "green", title: "Gamification", coins: 6, type: "done",
+    { id: "gamification", island: "green", title: "Gamification", coins: 6, type: "done", required: true,
       text: "Lass dir Gamification mit diesem Film erklären.\n\nEs liegt weiterführende Literatur auf – vertiefe dich bei Interesse darin.\n\nWelche Elemente eignen sich wo in deinem Unterricht?\n\nWelche Chancen und Risiken bietet Gamification?",
       links: [L("Film: Gamification erklärt", "https://www.youtube-nocookie.com/embed/L21PksX83sc")] },
     { id: "zembi", island: "green", title: "ZEMBI", coins: 8, type: "quiz", question: "Für welche Stufen bietet das ZEMBI Lerneinheiten zu «Gaming – Level Up für die Bildung» an?", options: ["3./4. Klasse, 5./6. Klasse und Zyklus 3", "Nur für den Kindergarten", "Nur für die Sekundarstufe II"], answer: 0,
       text: "Das Zembi hat Lerneinheiten zum Thema «Gaming – Level Up für die Bildung» erstellt.\n\nInformiere dich auf zembiblog.ch zu den Einheiten.\n\nWürde sich die Unterrichtseinheit in deiner Klasse umsetzen lassen?",
       links: [L("zembiblog.ch", "https://zembiblog.ch/gaming/")] },
-    { id: "games-unterricht", island: "green", title: "Games im Unterricht", coins: 7, type: "done",
-      text: "Hier findest du eine Sammlung von Games für den Unterricht.\n\nEignen sich einige Spiele für deinen Unterricht?\n\nKennst du weitere Games, welche sich für den Einsatz im Unterricht eignen? Ergänze hier.",
-      links: [L("Sammlung auf Miro", "https://miro.com/welcomeonboard/SFFJc0ZQT05BY3lZSDFNeENFdkhrUnFMK0lTL2lNQmlyUjIzV2tpQk9jU25rR2dKRlFHT3MzL0Q0OEFoY3JsTms0ZjRFWVhyS0swanpYWWFLamd6eUtLd016Uk4yUDgvblZ4NnpUbXFDSzBVVWZoMUpsNXhjRkpFc0YrWStMSzNyVmtkMG5hNDA3dVlncnBvRVB2ZXBnPT0hdjE=?share_link_id=706190932179")] },
+    { id: "games-unterricht", island: "green", title: "Games im Unterricht", coins: 7, type: "done", board: true,
+      text: "Unten auf der Pinnwand findest du eine Sammlung von Games für den Unterricht.\n\nEignen sich einige Spiele für deinen Unterricht?\n\nKennst du weitere Games, welche sich für den Einsatz im Unterricht eignen? Ergänze sie auf der Pinnwand.",
+      links: [] },
     { id: "websters", island: "green", title: "Websters", coins: 7, type: "done",
       text: "Die Websters sind eine Schweizer Comicfamilie und Medienkompetenz-Kampagne des BAKOM, die Kindern, Jugendlichen und Eltern spielerisch zeigt, wie man sich sicher und verantwortungsvoll im digitalen Alltag bewegt.\n\nLies die Comics zum Thema Gamen online oder analog – bestelle die Hefte bei Bedarf für deine Klasse.",
       links: [
@@ -213,6 +213,17 @@ export const ISLAND_IDS = ["green", "red", "yellow", "blue"];
 export function mergeContent(saved) {
   // Ältere gespeicherte Inhalte (vor den Original-Posten) werden ersetzt
   if (!saved || (saved.version || 1) < 3) return JSON.parse(JSON.stringify(DEFAULT_CONTENT));
+  // Version < 6: Pflichtposten Gamification und Pinnwand bei «Games im Unterricht»
+  if ((saved.version || 1) < 6 && Array.isArray(saved.posts)) {
+    saved = { ...saved, posts: saved.posts.map((p) => {
+      if (p.id === "gamification" && p.required === undefined) return { ...p, required: true };
+      if (p.id === "games-unterricht" && p.board === undefined) {
+        const d = DEFAULT_CONTENT.posts.find((x) => x.id === "games-unterricht");
+        return { ...p, board: true, text: d.text, links: (p.links || []).filter((l) => !String(l.url).includes("miro.com")) };
+      }
+      return p;
+    }) };
+  }
   // Version 3 -> 4: Studien-Posten erhalten Multiple-Choice-Fragen (nur wenn noch «erledigt»)
   // Version < 5: neue Fun-Fact-Fragen ergänzen (bestehende Fragen bleiben)
   if ((saved.version || 1) < 5 && Array.isArray(saved.duelQuestions)) {

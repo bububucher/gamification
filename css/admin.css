@@ -54,3 +54,6 @@ label.inline input { width: 80px; }
 .switch { flex-direction: row !important; align-items: center; gap: 6px !important; cursor: pointer; }
 .switch input { width: 20px; height: 20px; accent-color: var(--green); }
 .try-overlay { z-index: 50; }
+
+.checks { display: flex; gap: 16px; flex-wrap: wrap; }
+#board-admin h3 { margin: 18px 0 8px; }

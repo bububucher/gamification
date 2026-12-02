@@ -171,3 +171,21 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--s
 .mg-pad button.on { background: var(--gold); }
 .facts { background: #f4f7fa; border-radius: 14px; padding: 10px 14px; margin-top: 12px; }
 .facts p { font-size: 14px; margin: 6px 0; }
+
+/* ---------- Pflichtposten & Pinnwand ---------- */
+.modal-box .tag-req { background: var(--gold); color: var(--ink); }
+.board { margin-top: 14px; border-top: 2px dashed #d5dee7; padding-top: 12px; }
+.board-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 18px; }
+.board-form { background: #f4f7fa; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.board-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.board-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.board-form input, .board-form select, .board-form textarea { padding: 8px 10px; font-size: 15px; }
+.board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.note { position: relative; border-radius: 6px 6px 14px 6px; padding: 10px 12px 8px; box-shadow: 0 4px 10px rgba(0,0,0,.12); transform: rotate(-.6deg); font-size: 14px; }
+.note:nth-child(2n) { transform: rotate(.7deg); }
+.note b { display: block; font-size: 16px; padding-right: 16px; }
+.note p { font-size: 14px; margin: 6px 0; line-height: 1.4; }
+.note a { font-weight: 600; color: var(--blue); text-decoration: none; }
+.note-meta { font-size: 12px; color: var(--muted); }
+.note-by { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.note-del { position: absolute; top: 4px; right: 6px; border: 0; background: transparent; cursor: pointer; font-size: 14px; color: var(--muted); }

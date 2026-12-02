@@ -1,8 +1,8 @@
-import { openDB } from "./db.js?v=1796206236";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796206236";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796206236";
-import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796206236";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206236";
+import { openDB } from "./db.js?v=1796206758";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796206758";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796206758";
+import { drawToken, avatarDataURL, avatarId, AVATARS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796206758";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206758";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -439,9 +439,12 @@ function draw() {
     const c = ISLAND_COLORS[p.island].main;
     const solved = me?.solved?.[p.id];
     const near = act?.post === p;
-    const box = pill(solved ? "✓ " + p.title : p.title, sx, sy, solved
-      ? { bg: c, fg: "#fff", glow: near, size: 12 }
-      : { bg: "#fff", fg: c, border: c, glow: near, size: 12 });
+    const pulse = p.required && !solved && Math.floor(frameNo / 30) % 2 === 0;
+    const box = p.required && !solved
+      ? pill("★ " + p.title + " · Pflicht", sx, sy, { bg: "#ffd23f", fg: "#1d2b3a", border: "#b77900", glow: near || pulse, size: 13 })
+      : pill(solved ? "✓ " + (p.required ? "★ " : "") + p.title : p.title, sx, sy, solved
+        ? { bg: c, fg: "#fff", glow: near, size: 12 }
+        : { bg: "#fff", fg: c, border: c, glow: near, size: 12 });
     labelHits.push({ ...box, target: [x, y], onArrive: () => openPost(p) });
   }
   // Garderobe
@@ -521,7 +524,12 @@ function updateHint() {
   if (a) text = `▶ A / Leertaste: ${a.label}`;
   else if (facts.length && slot % 2) text = `💡 Wusstest du? ${facts[(slot * 7919) % facts.length].fact}`;
   else if (reg && reg !== "hub") text = `${content.islands[reg]?.name || ""}: Lauf zu einer Posten-Beschriftung oder tippe sie an.`;
-  else text = "Stadt: Lauf über die Brücken zu den vier Inseln, oder tippe einen Posten auf der Karte an.";
+  else {
+    const req = content.posts.find((p) => p.required && !me?.solved?.[p.id]);
+    text = req
+      ? `Stadt: Vergiss den Pflichtposten nicht: ★ «${req.title}» (${content.islands[req.island]?.name}). Tippe ihn auf der Karte an.`
+      : "Stadt: Lauf über die Brücken zu den vier Inseln, oder tippe einen Posten auf der Karte an.";
+  }
   if (text !== lastHint) { lastHint = text; $("#hint").textContent = text; }
 }
 
@@ -634,6 +642,7 @@ function openModal(html) {
 }
 function closeModal() {
   $("#modal").hidden = true;
+  if (boardUnsub) { boardUnsub(); boardUnsub = null; }
   held = null;
   if (pendingUnlock && joined) setTimeout(showUnlock, 200);
 }
@@ -659,8 +668,13 @@ function linksHtml(p) {
 }
 
 function openPost(p) {
+  openPostInner(p);
+  if (p.board) attachBoard(p);
+}
+
+function openPostInner(p) {
   const solved = me?.solved?.[p.id];
-  let body = `${islandTag(p.island)}<h2>${esc(p.title)}</h2><p>${esc(p.text || "").replace(/\n/g, "<br>")}</p>${linksHtml(p)}`;
+  let body = `${islandTag(p.island)}${p.required ? ' <span class="tag tag-req">★ Pflichtposten</span>' : ""}<h2>${esc(p.title)}</h2><p>${esc(p.text || "").replace(/\n/g, "<br>")}</p>${linksHtml(p)}${p.board ? '<div id="board-slot"></div>' : ""}`;
   if (solved) {
     body += `<p class="solved-badge">✓ Gelöst! Du hast hier ${p.coins} Coins erhalten.</p><div class="row"><button class="btn" data-close>Weiter</button></div>`;
     return openModal(body);
@@ -707,6 +721,63 @@ async function solve(p) {
   openModal(`${islandTag(p.island)}<h2>Geschafft! 🎉</h2><p class="result-big reward">+${p.coins} Coins</p><div class="row"><button class="btn" data-close>Weiter</button></div>`);
 }
 
+// ---------- Pinnwand (z. B. «Games im Unterricht») ----------
+const NOTE_COLORS = ["#fff4b8", "#d9f2ff", "#e3f9d9", "#ffe0ec", "#efe6ff", "#ffe9d1"];
+let boardUnsub = null;
+function attachBoard(p) {
+  const slot = $("#board-slot");
+  if (!slot) return;
+  slot.innerHTML = `<div class="board">
+    <div class="board-head"><b>📌 Pinnwand</b><button class="btn btn-small" id="board-add">+ Game ergänzen</button></div>
+    <form id="board-form" class="board-form" hidden>
+      <label>Name des Games* <input name="title" maxlength="60" required></label>
+      <div class="two">
+        <label>Stufe <select name="level"><option>Zyklus 1</option><option>Zyklus 2</option><option>Zyklus 3</option><option>Alle Stufen</option></select></label>
+        <label>Fach / Thema <input name="subject" maxlength="40" placeholder="z. B. Mathematik"></label>
+      </div>
+      <label>Link (optional) <input name="url" maxlength="300" placeholder="https://…"></label>
+      <label>Warum eignet es sich? <textarea name="note" maxlength="240" rows="2"></textarea></label>
+      <div class="row"><button type="button" class="btn btn-small btn-ghost" id="board-cancel">Abbrechen</button><button class="btn btn-small btn-green">Anheften</button></div>
+    </form>
+    <div id="board-list" class="board-grid"><p class="hint-small">Lade Pinnwand …</p></div></div>`;
+  const form = $("#board-form");
+  $("#board-add").onclick = () => { form.hidden = false; form.title.focus(); $("#board-add").hidden = true; };
+  $("#board-cancel").onclick = () => { form.hidden = true; form.reset(); $("#board-add").hidden = false; };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const title = String(f.get("title") || "").trim();
+    if (!title) return;
+    let url = String(f.get("url") || "").trim();
+    if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+    const id = "e" + now().toString(36) + Math.random().toString(36).slice(2, 5);
+    await db.set(`boards/${p.id}/${id}`, {
+      title, level: f.get("level"), subject: String(f.get("subject") || "").trim(), url,
+      note: String(f.get("note") || "").trim(), by: me?.name || "", uid, created: now(),
+    });
+    SFX.coin();
+    form.reset(); form.hidden = true; $("#board-add").hidden = false;
+  };
+  boardUnsub && boardUnsub();
+  boardUnsub = db.on(`boards/${p.id}`, (entries) => renderBoard(p, entries || {}));
+}
+
+function renderBoard(p, entries) {
+  const list = $("#board-list");
+  if (!list) { boardUnsub && boardUnsub(); boardUnsub = null; return; }
+  const items = Object.entries(entries).filter(([, e]) => e && e.title).sort(([, a], [, b]) => (b.created || 0) - (a.created || 0));
+  list.innerHTML = items.length ? items.map(([id, e], i) => `
+    <div class="note" style="background:${NOTE_COLORS[i % NOTE_COLORS.length]}">
+      ${e.uid === uid ? `<button class="note-del" data-del="${id}" title="Eigenen Eintrag löschen">✕</button>` : ""}
+      <b>${esc(e.title)}</b>
+      <div class="note-meta">${esc(e.level || "")}${e.subject ? " · " + esc(e.subject) : ""}</div>
+      ${e.note ? `<p>${esc(e.note)}</p>` : ""}
+      ${e.url ? `<a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">↗ Zum Game</a>` : ""}
+      <div class="note-by">${e.by ? "von " + esc(e.by) : ""}</div>
+    </div>`).join("") : `<p class="hint-small">Noch keine Games angeheftet. Sei die erste Person!</p>`;
+  list.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => db.remove(`boards/${p.id}/${b.dataset.del}`)));
+}
+
 function openWardrobe() {
   const unlocked = isUnlocked();
   const ids = [...STARTER_AVATARS, ...UNLOCK_AVATARS];
@@ -737,6 +808,7 @@ function showIslandInfo(isl) {
 function showInfo() {
   openModal(`<h2>So geht's</h2>
     <p>🚶 Lauf mit den Pfeiltasten (oder WASD bzw. dem Steuerkreuz) über die Karte. Oder tippe einfach auf eine Stelle bzw. einen Posten – deine Figur läuft hin.</p>
+    <p>★ Der Posten <b>Gamification</b> (gelbes Schild) ist <b>Pflicht</b> – den musst du auf jeden Fall lösen.</p>
     <p>📍 Auf den vier Inseln warten die <b>Posten</b>. Stell dich daneben und drück <b>A</b> (Leertaste/Enter) oder tippe die Beschriftung an. Für gelöste Posten gibt's Coins.</p>
     <p>👕 Hast du auf <b>allen vier Inseln</b> einen Posten gelöst, öffnet sich in der Stadt die <b>Garderobe</b> mit neuen Spielfiguren.</p>
     <p>⚔ Triffst du jemanden, stell dich daneben und drück <b>A</b>: <b>Duell</b>! Per Zufall gibt's ein Quiz oder ein kurzes Mini-Game (Schläger-Duell, Weltraum-Abwehr, Schlange oder Block-Stapler). Wer gewinnt, bekommt ${content.settings.duelCoins} Coins.</p>

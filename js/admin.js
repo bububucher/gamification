@@ -1,8 +1,8 @@
-import { openDB, sha256 } from "./db.js?v=1796206236";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796206236";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206236";
-import { MAP, postXY } from "./map.js?v=1796206236";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796206236";
+import { openDB, sha256 } from "./db.js?v=1796206758";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796206758";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796206758";
+import { MAP, postXY } from "./map.js?v=1796206758";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796206758";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -65,6 +65,7 @@ async function start() {
   renderQuestions();
   renderSettings();
   renderGames();
+  db.on("boards", (b) => renderBoards(b || {}));
   document.querySelectorAll(".save-content").forEach((b) => (b.onclick = saveContent));
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -94,7 +95,7 @@ async function start() {
     toast("Passwort geändert.");
   };
   $("#export").onclick = async () => {
-    const data = { exported: new Date().toISOString(), content: draft, players: await db.get("players") };
+    const data = { exported: new Date().toISOString(), content: draft, players: await db.get("players"), boards: await db.get("boards") };
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     a.download = `spielplan-${new Date().toISOString().slice(0, 10)}.json`;
@@ -191,7 +192,8 @@ function renderPosts() {
   list.querySelectorAll("[data-f]").forEach((el) => {
     el.addEventListener("input", () => {
       const p = draft.posts[el.dataset.i], f = el.dataset.f;
-      if (f === "links") p.links = el.value.split("\n").map((ln) => {
+      if (f === "required" || f === "board") p[f] = el.checked;
+      else if (f === "links") p.links = el.value.split("\n").map((ln) => {
         const [a, b] = ln.split("|").map((x) => x.trim());
         return b ? { label: a, url: b } : a ? { label: a, url: a } : null;
       }).filter(Boolean);
@@ -231,6 +233,10 @@ function postCard(p, i, n) {
     </div>
     <label>Titel <input ${f("title", p.title)}></label>
     <label>Beschreibung / Aufgabe <textarea data-i="${i}" data-f="text">${esc(p.text)}</textarea></label>
+    <div class="checks">
+      <label class="switch"><input type="checkbox" data-i="${i}" data-f="required" ${p.required ? "checked" : ""}> <span>★ Pflichtposten</span></label>
+      <label class="switch"><input type="checkbox" data-i="${i}" data-f="board" ${p.board ? "checked" : ""}> <span>📌 Pinnwand anzeigen</span></label>
+    </div>
     <div class="pos-row">📍 ${p.pos || postXY(p) ? "Position gesetzt" : "Keine Position"} <button type="button" class="btn btn-small btn-ghost" data-pos="${i}">Position auf der Karte wählen</button></div>
     <label>Links (eine pro Zeile: Text | URL) <textarea data-i="${i}" data-f="links">${esc((p.links || []).map((l) => `${l.label} | ${l.url}`).join("\n"))}</textarea></label>
     <label>Lösungsart <select data-i="${i}" data-f="type">
@@ -312,6 +318,26 @@ function readSettings() {
   draft.settings.duelCooldownMin = Math.max(0, Number($("#s-cool").value) || 0);
   draft.settings.miniGameChance = Math.max(0, Math.min(100, Number($("#s-mini").value) || 0));
   for (const i of ISLAND_IDS) draft.islands[i] = { name: $("#i-" + i).value.trim() || ISLAND_COLORS[i].label };
+}
+
+// ---------------- Pinnwände ----------------
+function renderBoards(boards) {
+  const posts = draft.posts.filter((p) => p.board || boards[p.id]);
+  $("#board-admin").innerHTML = posts.map((p) => {
+    const items = Object.entries(boards[p.id] || {}).filter(([, e]) => e && e.title).sort(([, a], [, b]) => (b.created || 0) - (a.created || 0));
+    return `<h3>📌 ${esc(p.title)} (${items.length})</h3>
+      <table class="admin-table"><thead><tr><th>Game</th><th>Stufe</th><th>Fach</th><th>Kommentar</th><th>Link</th><th>von</th><th></th></tr></thead><tbody>
+      ${items.map(([id, e]) => `<tr><td><b>${esc(e.title)}</b></td><td>${esc(e.level || "")}</td><td>${esc(e.subject || "")}</td><td>${esc(e.note || "")}</td>
+        <td>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">↗</a>` : ""}</td><td>${esc(e.by || "")}</td>
+        <td><button class="btn btn-small" data-bdel="${esc(p.id)}|${id}">Löschen</button></td></tr>`).join("") || `<tr><td colspan="7">Noch keine Einträge.</td></tr>`}
+      </tbody></table>`;
+  }).join("") || "<p>Bei keinem Posten ist eine Pinnwand eingeschaltet. Das geht unter «Posten» pro Posten.</p>";
+  $("#board-admin").querySelectorAll("[data-bdel]").forEach((b) => (b.onclick = async () => {
+    const [pid, id] = b.dataset.bdel.split("|");
+    if (!confirm("Diesen Eintrag von der Pinnwand löschen?")) return;
+    await db.remove(`boards/${pid}/${id}`);
+    toast("Eintrag gelöscht.");
+  }));
 }
 
 // ---------------- Mini-Games ----------------
