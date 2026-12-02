@@ -27,7 +27,7 @@ Damit alle Teilnehmenden gemeinsam spielen, braucht es eine Datenbank. Empfohlen
 
 1. Auf <https://supabase.com> mit GitHub anmelden, eine Organisation (Plan *Free*) und ein Projekt anlegen (Region *Central EU (Frankfurt)*).
 2. Im Projekt **SQL Editor → New query** öffnen, den Inhalt von [`supabase/schema.sql`](supabase/schema.sql) einfügen und **Run** klicken.
-3. Unter **Project Settings → API** die *Project URL* und den *anon / public key* kopieren.
+3. Unter **Project Settings → API Keys** die *Project URL* und den *Publishable key* (bzw. *anon key*) kopieren.
 4. In `js/config.js` eintragen:
    ```js
    export const SUPABASE_CONFIG = { url: "https://xxxx.supabase.co", anonKey: "eyJ..." };

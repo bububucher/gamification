@@ -2,7 +2,7 @@
 //  - Firebase Realtime Database (echtes Multiplayer)
 //  - Lokaler Demo-Modus (localStorage + Sync zwischen Tabs)
 // Beide bieten dieselben Funktionen: get, set, update, remove, inc, on
-import { FIREBASE_CONFIG, SUPABASE_CONFIG, GAME_ID } from "./config.js?v=1796204224";
+import { FIREBASE_CONFIG, SUPABASE_CONFIG, GAME_ID } from "./config.js?v=1796204707";
 
 const split = (p) => p.split("/").filter(Boolean);
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -99,7 +99,7 @@ async function firebaseDB(cfg) {
 const COLLECTIONS = ["players", "duels"];
 
 async function supabaseDB(cfg) {
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm");
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
   const sb = createClient(cfg.url, cfg.anonKey, { realtime: { params: { eventsPerSecond: 20 } } });
   const cache = new Map(); // "coll|id" -> data
   const listeners = new Set();

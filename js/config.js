@@ -21,7 +21,10 @@ export const FIREBASE_CONFIG = null;
 
 // Supabase (Alternative ohne Google-Konto). Werte aus Supabase → Project Settings → API:
 // export const SUPABASE_CONFIG = { url: "https://xxxx.supabase.co", anonKey: "eyJ..." };
-export const SUPABASE_CONFIG = null;
+export const SUPABASE_CONFIG = {
+  url: "https://soxwroxewzpdztgkxxob.supabase.co",
+  anonKey: "sb_publishable__wkUeCcvBFpNf8q9pylP2Q_tleyRCA2", // öffentlicher Schlüssel, darf im Code stehen
+};
 
 // Name der "Spielrunde" – unter diesem Schlüssel werden alle Daten
 // gespeichert. Für einen neuen Kurs kann man auch einfach einen

@@ -13,6 +13,8 @@ create table if not exists public.items (
 alter table public.items replica identity full;
 
 -- Zugriff: Das Spiel braucht keinen Login. Alle mit dem Link dürfen lesen und schreiben.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.items to anon, authenticated;
 alter table public.items enable row level security;
 drop policy if exists "items lesen" on public.items;
 drop policy if exists "items einfuegen" on public.items;

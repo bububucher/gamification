@@ -1,7 +1,7 @@
-import { openDB, sha256 } from "./db.js?v=1796204224";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796204224";
-import { MAP, postXY } from "./map.js?v=1796204224";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796204224";
+import { openDB, sha256 } from "./db.js?v=1796204707";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796204707";
+import { MAP, postXY } from "./map.js?v=1796204707";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796204707";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
