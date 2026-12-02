@@ -1,8 +1,8 @@
-import { openDB } from "./db.js?v=1796208440";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796208440";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796208440";
-import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796208440";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796208440";
+import { openDB } from "./db.js?v=1796219722";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1796219722";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796219722";
+import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796219722";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796219722";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -781,9 +781,9 @@ function attachBoard(p) {
   const slot = $("#board-slot");
   if (!slot) return;
   slot.innerHTML = `<div class="board">
-    <div class="board-head"><b>📌 Pinnwand</b><button class="btn btn-small" id="board-add">+ Game ergänzen</button></div>
+    <div class="board-head"><b>📌 Pinnwand</b><button class="btn btn-small" id="board-add">+ ${esc(p.boardItem || "Eintrag")} ergänzen</button></div>
     <form id="board-form" class="board-form" hidden>
-      <label>Name des Games* <input name="title" maxlength="60" required></label>
+      <label>Name* <input name="title" maxlength="60" required></label>
       <div class="two">
         <label>Stufe <select name="level"><option>Zyklus 1</option><option>Zyklus 2</option><option>Zyklus 3</option><option>Alle Stufen</option></select></label>
         <label>Fach / Thema <input name="subject" maxlength="40" placeholder="z. B. Mathematik"></label>
@@ -825,9 +825,9 @@ function renderBoard(p, entries) {
       <b>${esc(e.title)}</b>
       <div class="note-meta">${esc(e.level || "")}${e.subject ? " · " + esc(e.subject) : ""}</div>
       ${e.note ? `<p>${esc(e.note)}</p>` : ""}
-      ${e.url ? `<a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">↗ Zum Game</a>` : ""}
+      ${e.url ? `<a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">↗ Öffnen</a>` : ""}
       <div class="note-by">${e.by ? "von " + esc(e.by) : ""}</div>
-    </div>`).join("") : `<p class="hint-small">Noch keine Games angeheftet. Sei die erste Person!</p>`;
+    </div>`).join("") : `<p class="hint-small">Noch nichts angeheftet. Sei die erste Person!</p>`;
   list.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => db.remove(`boards/${p.id}/${b.dataset.del}`)));
 }
 

@@ -7,7 +7,7 @@
 //   "quiz"  – Multiple Choice, answer = Index der richtigen Option (0 = erste)
 //   "done"  – Einfach "Erledigt" klicken (Vertrauensbasis)
 
-export const CONTENT_VERSION = 6;
+export const CONTENT_VERSION = 7;
 
 const L = (label, url) => ({ label, url });
 
@@ -80,7 +80,7 @@ export const DEFAULT_CONTENT = {
     { id: "zembi", island: "green", title: "ZEMBI", coins: 8, type: "quiz", question: "Für welche Stufen bietet das ZEMBI Lerneinheiten zu «Gaming – Level Up für die Bildung» an?", options: ["3./4. Klasse, 5./6. Klasse und Zyklus 3", "Nur für den Kindergarten", "Nur für die Sekundarstufe II"], answer: 0,
       text: "Das Zembi hat Lerneinheiten zum Thema «Gaming – Level Up für die Bildung» erstellt.\n\nInformiere dich auf zembiblog.ch zu den Einheiten.\n\nWürde sich die Unterrichtseinheit in deiner Klasse umsetzen lassen?",
       links: [L("zembiblog.ch", "https://zembiblog.ch/gaming/")] },
-    { id: "games-unterricht", island: "green", title: "Games im Unterricht", coins: 7, type: "done", board: true,
+    { id: "games-unterricht", island: "green", title: "Games im Unterricht", coins: 7, type: "done", board: true, boardItem: "Game",
       text: "Unten auf der Pinnwand findest du eine Sammlung von Games für den Unterricht.\n\nEignen sich einige Spiele für deinen Unterricht?\n\nKennst du weitere Games, welche sich für den Einsatz im Unterricht eignen? Ergänze sie auf der Pinnwand.",
       links: [] },
     { id: "websters", island: "green", title: "Websters", coins: 7, type: "done",
@@ -223,6 +223,14 @@ export function mergeContent(saved) {
         const d = DEFAULT_CONTENT.posts.find((x) => x.id === "games-unterricht");
         return { ...p, board: true, text: d.text, links: (p.links || []).filter((l) => !String(l.url).includes("miro.com")) };
       }
+      return p;
+    }) };
+  }
+  // Version < 7: zweite Pinnwand bei «Beispiele»
+  if ((saved.version || 1) < 7 && Array.isArray(saved.posts)) {
+    saved = { ...saved, posts: saved.posts.map((p) => {
+      if (p.id === "beispiele" && p.board === undefined) return { ...p, board: true, boardItem: "Beispiel" };
+      if (p.id === "games-unterricht" && p.boardItem === undefined) return { ...p, boardItem: "Game" };
       return p;
     }) };
   }

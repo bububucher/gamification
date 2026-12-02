@@ -1,8 +1,8 @@
-import { openDB, sha256 } from "./db.js?v=1796208440";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796208440";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796208440";
-import { MAP, postXY } from "./map.js?v=1796208440";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796208440";
+import { openDB, sha256 } from "./db.js?v=1796219722";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796219722";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796219722";
+import { MAP, postXY } from "./map.js?v=1796219722";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796219722";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -333,11 +333,11 @@ function renderBoards(boards) {
   $("#board-admin").innerHTML = posts.map((p) => {
     const items = Object.entries(boards[p.id] || {}).filter(([, e]) => e && e.title).sort(([, a], [, b]) => (b.created || 0) - (a.created || 0));
     return `<div class="admin-bar"><h3>📌 ${esc(p.title)} (${items.length})</h3>
-        <button class="btn btn-small btn-blue" data-badd="${esc(p.id)}">+ Game hinzufügen</button></div>
+        <button class="btn btn-small btn-blue" data-badd="${esc(p.id)}">+ ${esc(p.boardItem || "Eintrag")} hinzufügen</button></div>
       <form class="card board-admin-form" data-bform="${esc(p.id)}" hidden>
         <input type="hidden" name="id">
         <div class="two">
-          <label>Name des Games* <input name="title" maxlength="60" required></label>
+          <label>Name* <input name="title" maxlength="60" required></label>
           <label>Stufe <select name="level"><option>Zyklus 1</option><option>Zyklus 2</option><option>Zyklus 3</option><option>Alle Stufen</option></select></label>
         </div>
         <div class="two">
@@ -348,7 +348,7 @@ function renderBoards(boards) {
         <label>Angeheftet von <input name="by" maxlength="30" value="Kursleitung"></label>
         <div class="row"><button type="button" class="btn btn-small btn-ghost" data-bcancel>Abbrechen</button><button class="btn btn-small btn-green">Speichern</button></div>
       </form>
-      <table class="admin-table"><thead><tr><th>Game</th><th>Stufe</th><th>Fach</th><th>Kommentar</th><th>Link</th><th>von</th><th></th></tr></thead><tbody>
+      <table class="admin-table"><thead><tr><th>Name</th><th>Stufe</th><th>Fach</th><th>Kommentar</th><th>Link</th><th>von</th><th></th></tr></thead><tbody>
       ${items.map(([id, e]) => `<tr><td><b>${esc(e.title)}</b></td><td>${esc(e.level || "")}</td><td>${esc(e.subject || "")}</td><td>${esc(e.note || "")}</td>
         <td>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">↗</a>` : ""}</td><td>${esc(e.by || "")}</td>
         <td><div class="acts"><button class="btn btn-small btn-ghost" data-bedit="${esc(p.id)}|${id}">Bearbeiten</button><button class="btn btn-small" data-bdel="${esc(p.id)}|${id}">Löschen</button></div></td></tr>`).join("") || `<tr><td colspan="7">Noch keine Einträge.</td></tr>`}
@@ -381,7 +381,7 @@ function renderBoards(boards) {
       by: f.by.value.trim(), uid: old.uid || "admin", created: old.created || Date.now(),
     });
     f.hidden = true; document.activeElement.blur();
-    toast(f.id.value ? "Eintrag gespeichert." : "Game angeheftet.");
+    toast(f.id.value ? "Eintrag gespeichert." : "Eintrag angeheftet.");
     renderBoards(boardsCache);
   }));
   root.querySelectorAll("[data-bdel]").forEach((b) => (b.onclick = async () => {
