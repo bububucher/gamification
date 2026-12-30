@@ -1,8 +1,9 @@
-import { openDB } from "./db.js?v=1796223072";
-import { mergeContent, ISLAND_IDS } from "./content.js?v=1796223072";
-import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1796223072";
-import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1796223072";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796223072";
+import { GAME_ID } from "./config.js?v=1798638869";
+import { openDB } from "./db.js?v=1798638869";
+import { mergeContent, ISLAND_IDS } from "./content.js?v=1798638869";
+import { MAP, walkable, regionAt, ISLANDS, START, SHOP, postXY, nearestWalkable, findPath } from "./map.js?v=1798638869";
+import { drawToken, avatarDataURL, avatarId, AVATARS, TIERS, STARTER_AVATARS, UNLOCK_AVATARS, ISLAND_COLORS, SFX, setMuted } from "./sprites.js?v=1798638869";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1798638869";
 
 // Fehler sichtbar machen statt still abzubrechen
 window.addEventListener("error", (e) => showFatal(e.message));
@@ -18,7 +19,9 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const now = () => Date.now();
 const ONLINE_MS = 90_000;
-const UID_KEY = "gami-uid";
+// Pro Spiel eigener Schlüssel, weil mehrere Spiele unter derselben Adresse (github.io) laufen.
+// «spielplan» behält den alten Schlüssel, damit bestehende Spieler:innen erhalten bleiben.
+const UID_KEY = GAME_ID === "spielplan" ? "gami-uid" : "gami-uid-" + GAME_ID;
 const POS_VERSION = 2;        // Positionen in Bildpixeln der Original-Karte
 const NEAR_POST = 42, NEAR_PLAYER = 55, SPEED = 170; // Bildpixel / Sekunde
 

@@ -1,12 +1,13 @@
-import { openDB, sha256 } from "./db.js?v=1796223072";
-import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1796223072";
-import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1796223072";
-import { MAP, postXY } from "./map.js?v=1796223072";
-import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1796223072";
+import { GAME_ID } from "./config.js?v=1798638869";
+import { openDB, sha256 } from "./db.js?v=1798638869";
+import { mergeContent, DEFAULT_CONTENT, ISLAND_IDS } from "./content.js?v=1798638869";
+import { MINI_GAMES, runMiniGame } from "./minigames.js?v=1798638869";
+import { MAP, postXY } from "./map.js?v=1798638869";
+import { avatarDataURL, ISLAND_COLORS } from "./sprites.js?v=1798638869";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const SESSION = "gami-admin-ok";
+const SESSION = GAME_ID === "spielplan" ? "gami-admin-ok" : "gami-admin-ok-" + GAME_ID;
 
 let db, draft, players = {}, dirty = false;
 
